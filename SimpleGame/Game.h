@@ -25,7 +25,11 @@ struct Villager
 
 struct TutorialState
 {
-    Vec3 player = Vec3(-4, 0, 7);
+    Vec3 player = Vec3(-3.3f, 0, 1.1f);
+    bool inWorkshop = true, introductionDone = false;
+    // 0 movement, 1 toolbox, 2 workbench, 3 visitor entering, 4 briefing, 5 explore.
+    int tutorialStage = 0;
+    bool villageEntered = false;
     bool accepted = false, completed = false;
     bool lamps[2] = { false, false };
     bool clue = false;
@@ -45,7 +49,7 @@ public:
     void SaveManually();
 
 private:
-    bool CanStand(const Vec3& p) const;
+    bool CanStand(const Vec3& p, bool workshop) const;
     int NearestInteraction() const;
     Vec3 InteractionPosition(int id) const;
     std::wstring InteractionName(int id) const;
@@ -54,7 +58,11 @@ private:
     bool Load(bool announce);
     bool Commit(const TutorialState& candidate);
     void Say(const std::wstring& speaker, const std::wstring& message);
+    void AdvanceDialogue();
+    Vec3 ClientPosition() const;
+    std::wstring TutorialObjective() const;
     void DrawWorld(Renderer& renderer);
+    void DrawWorkshop(Renderer& renderer);
     void DrawHud(Renderer& renderer);
 
     TutorialState state;
@@ -65,6 +73,10 @@ private:
     bool keys[256] = {};
     bool journal = false, paused = false;
     float time = 0, walkCycle = 0, zoom = 11.5f, toastTime = 0;
+    float walkedDistance = 0, clientArrivalTime = 0;
     bool moving = false;
+    std::vector<std::wstring> dialoguePages;
+    size_t dialoguePage = 0;
+    bool acceptQuestAfterDialogue = false;
     std::wstring speaker, dialogue, toast, savePath;
 };

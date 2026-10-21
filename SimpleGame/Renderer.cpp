@@ -77,13 +77,15 @@ Renderer::Renderer(int w, int h)
     viewLocation = glGetUniformLocation(worldProgram, "u_ViewProjection");
     targetLocation = glGetUniformLocation(worldProgram, "u_Target");
     lightLocation = glGetUniformLocation(worldProgram, "u_Lamps[0]");
+    lightColorLocation = glGetUniformLocation(worldProgram, "u_LampColors[0]");
+    interiorLocation = glGetUniformLocation(worldProgram, "u_Interior");
     uiColorLocation = glGetUniformLocation(uiProgram, "u_Color");
     uiTexturedLocation = glGetUniformLocation(uiProgram, "u_Textured");
     glGenVertexArrays(1, &worldVao); glGenBuffers(1, &worldVbo);
     glBindVertexArray(worldVao); glBindBuffer(GL_ARRAY_BUFFER, worldVbo);
-    const int sizes[] = { 3, 3, 4, 1 };
-    const size_t offsets[] = { offsetof(Vertex, position), offsetof(Vertex, normal), offsetof(Vertex, color), offsetof(Vertex, glow) };
-    for (GLuint i = 0; i < 4; ++i)
+    const int sizes[] = { 3, 3, 4, 1, 1 };
+    const size_t offsets[] = { offsetof(Vertex, position), offsetof(Vertex, normal), offsetof(Vertex, color), offsetof(Vertex, glow), offsetof(Vertex, surface) };
+    for (GLuint i = 0; i < 5; ++i)
     {
         glEnableVertexAttribArray(i);
         glVertexAttribPointer(i, sizes[i], GL_FLOAT, GL_FALSE, sizeof(Vertex), reinterpret_cast<void*>(offsets[i]));
@@ -108,15 +110,18 @@ Renderer::~Renderer()
     if (uiProgram) glDeleteProgram(uiProgram);
 }
 void Renderer::Resize(int w, int h) { width = (std::max)(1,w); height = (std::max)(1,h); }
-void Renderer::BeginWorld(const Vec3& target, float halfHeight, const Vec3* lamps, const bool* lit)
+void Renderer::BeginWorld(const Vec3& target, float halfHeight, const Vec3* lamps, const bool* lit, const Color* lightColors, bool interior)
 {
-    vertices.clear(); glViewport(0,0,width,height);
-    glClearColor(0.12f,0.18f,0.21f,1); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    vertices.clear(); currentSurface=0; glViewport(0,0,width,height);
+    if(interior) glClearColor(0.065f,0.075f,0.085f,1);
+    else glClearColor(0.12f,0.18f,0.21f,1);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST); glDepthMask(GL_TRUE); glDisable(GL_BLEND); glDisable(GL_CULL_FACE);
     float aspect = float(width)/float(height);
     Mat4 projection = Mat4::Ortho(-halfHeight*aspect,halfHeight*aspect,-halfHeight,halfHeight,0.1f,130);
     Mat4 vp = projection*Mat4::LookAt(target + Vec3(24,28,24), target);
     glUseProgram(worldProgram); glUniformMatrix4fv(viewLocation,1,GL_FALSE,vp.m);
+    glUniform1i(interiorLocation,interior ? 1 : 0);
     glUniform3f(targetLocation,target.x,target.y,target.z);
     float lights[12] = {};
     for (int i=0;i<3;++i)
@@ -125,11 +130,18 @@ void Renderer::BeginWorld(const Vec3& target, float halfHeight, const Vec3* lamp
         lights[i*4+3]=lit[i] ? 1.0f : 0.0f;
     }
     glUniform4fv(lightLocation,3,lights);
+    float colors[9]={};
+    for(int i=0;i<3;++i)
+    {
+        Color color=lightColors ? lightColors[i] : Color(1.0f,0.58f,0.21f);
+        colors[i*3]=color.r; colors[i*3+1]=color.g; colors[i*3+2]=color.b;
+    }
+    glUniform3fv(lightColorLocation,3,colors);
 }
 void Renderer::Triangle(Vec3 a, Vec3 b, Vec3 c, Color color, float glow)
 {
     Vec3 normal = Normalize(Cross(b-a,c-a));
-    vertices.push_back({a,normal,color,glow}); vertices.push_back({b,normal,color,glow}); vertices.push_back({c,normal,color,glow});
+    vertices.push_back({a,normal,color,glow,currentSurface}); vertices.push_back({b,normal,color,glow,currentSurface}); vertices.push_back({c,normal,color,glow,currentSurface});
 }
 void Renderer::Quad(Vec3 a, Vec3 b, Vec3 c, Vec3 d, Color color, float glow)
 { Triangle(a,b,c,color,glow); Triangle(a,c,d,color,glow); }
@@ -156,6 +168,63 @@ void Renderer::Cone(const Vec3& base, float radius, float h, Color color, int si
         Vec3 p=base+Vec3(std::cos(a)*radius,0,std::sin(a)*radius), q=base+Vec3(std::cos(b)*radius,0,std::sin(b)*radius);
         Triangle(p,base+Vec3(0,h,0),q,color,glow);
     }
+}
+void Renderer::Ellipsoid(const Vec3& center, const Vec3& radii, Color color, float glow)
+{
+    if(radii.x<=0 || radii.y<=0 || radii.z<=0) return;
+    const int segments=16, rings=10;
+    auto point=[&](int ring,int segment)
+    {
+        float latitude=-Pi/2+Pi*ring/rings, longitude=2*Pi*segment/segments;
+        Vec3 unit(std::cos(latitude)*std::cos(longitude),std::sin(latitude),std::cos(latitude)*std::sin(longitude));
+        Vec3 position=center+Vec3(unit.x*radii.x,unit.y*radii.y,unit.z*radii.z);
+        Vec3 normal=Normalize(Vec3(unit.x/radii.x,unit.y/radii.y,unit.z/radii.z));
+        return Vertex{position,normal,color,glow,currentSurface};
+    };
+    for(int row=0;row<rings;++row)
+        for(int column=0;column<segments;++column)
+        {
+            Vertex a=point(row,column),b=point(row,column+1),c=point(row+1,column+1),d=point(row+1,column);
+            if(row>0) { vertices.push_back(a); vertices.push_back(b); vertices.push_back(c); }
+            if(row<rings-1) { vertices.push_back(a); vertices.push_back(c); vertices.push_back(d); }
+        }
+}
+void Renderer::Cylinder(const Vec3& start,const Vec3& end,float radius,Color color,float glow)
+{
+    Vec3 axis=Normalize(end-start);
+    if(Length(axis)<0.5f || radius<=0) return;
+    Vec3 tangent=Normalize(Cross(axis,std::abs(axis.y)<0.9f ? Vec3(0,1,0) : Vec3(1,0,0)));
+    Vec3 bitangent=Cross(axis,tangent);
+    for(int i=0;i<12;++i)
+    {
+        float a=2*Pi*i/12,b=2*Pi*(i+1)/12;
+        Vec3 n1=tangent*std::cos(a)+bitangent*std::sin(a),n2=tangent*std::cos(b)+bitangent*std::sin(b);
+        Vertex p{start+n1*radius,n1,color,glow,currentSurface},q{start+n2*radius,n2,color,glow,currentSurface};
+        Vertex r{end+n2*radius,n2,color,glow,currentSurface},s{end+n1*radius,n1,color,glow,currentSurface};
+        vertices.push_back(p); vertices.push_back(q); vertices.push_back(r);
+        vertices.push_back(p); vertices.push_back(r); vertices.push_back(s);
+        Triangle(start,start+n2*radius,start+n1*radius,color,glow);
+        Triangle(end,end+n1*radius,end+n2*radius,color,glow);
+    }
+}
+void Renderer::Torus(const Vec3& center,const Vec3& normal,float radius,float tubeRadius,Color color,float glow)
+{
+    Vec3 axis=Normalize(normal);
+    if(Length(axis)<0.5f || radius<=0 || tubeRadius<=0) return;
+    Vec3 u=Normalize(Cross(axis,std::abs(axis.y)<0.9f ? Vec3(0,1,0) : Vec3(1,0,0))),v=Cross(axis,u);
+    auto point=[&](int major,int minor)
+    {
+        float a=2*Pi*major/24,b=2*Pi*minor/8;
+        Vec3 radial=u*std::cos(a)+v*std::sin(a),n=radial*std::cos(b)+axis*std::sin(b);
+        return Vertex{center+radial*radius+n*tubeRadius,n,color,glow,currentSurface};
+    };
+    for(int i=0;i<24;++i)
+        for(int j=0;j<8;++j)
+        {
+            Vertex a=point(i,j),b=point(i+1,j),c=point(i+1,j+1),d=point(i,j+1);
+            vertices.push_back(a); vertices.push_back(b); vertices.push_back(c);
+            vertices.push_back(a); vertices.push_back(c); vertices.push_back(d);
+        }
 }
 void Renderer::Disc(const Vec3& c, float radius, Color color, float glow)
 {

@@ -4,46 +4,152 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <chrono>
 
 // Geometry and UI only: quest/state/persistence belong to Game.
-enum class Surface { Plain, Stone, Wood, Plaster, Cloth, Metal };
+enum class Surface
+{
+    Plain,
+    Stone,
+    Wood,
+    Plaster,
+    Cloth,
+    Metal,
+    Grass,
+    Dirt,
+    Water,
+    Foliage,
+    Slate,
+    Cobble,
+    GrassBlade,
+    Bark
+};
+
 class Renderer
 {
 public:
     Renderer(int width, int height);
     ~Renderer();
-    bool IsInitialized() const { return initialized; }
+
+    bool IsInitialized() const
+    {
+        return initialized;
+    }
+
     void Resize(int width, int height);
-    void BeginWorld(const Vec3& target, float halfHeight, const Vec3* lamps, const bool* lit, const Color* lightColors = nullptr, bool interior = false);
-    void SetSurface(Surface surface) { currentSurface = static_cast<float>(surface); }
+    void BeginWorld(const Vec3& target,
+        float halfHeight,
+        const Vec3* lamps,
+        const bool* lit,
+        const Color* lightColors = nullptr,
+        bool interior = false);
+
+    void SetSurface(Surface surface)
+    {
+        currentSurface = static_cast<float>(surface);
+    }
+
+    void SetTime(float seconds)
+    {
+        frameTime = seconds;
+    }
+
+    bool Visible(const Vec3& center, float radius = 2) const;
+    std::wstring Diagnostics() const;
+
+    void SetUpdateTime(double milliseconds)
+    {
+        updateMs = milliseconds;
+    }
+
     void Box(const Vec3& center, const Vec3& size, Color color, float glow = 0);
     void Roof(const Vec3& center, float width, float depth, float height, Color color);
-    void Cone(const Vec3& base, float radius, float height, Color color, int sides = 7, float glow = 0);
+    void Cone(const Vec3& base,
+        float radius,
+        float height,
+        Color color,
+        int sides = 7,
+        float glow = 0);
     void Ellipsoid(const Vec3& center, const Vec3& radii, Color color, float glow = 0);
     void Cylinder(const Vec3& start, const Vec3& end, float radius, Color color, float glow = 0);
-    void Torus(const Vec3& center, const Vec3& normal, float radius, float tubeRadius, Color color, float glow = 0);
+    void Torus(const Vec3& center,
+        const Vec3& normal,
+        float radius,
+        float tubeRadius,
+        Color color,
+        float glow = 0);
     void Disc(const Vec3& center, float radius, Color color, float glow = 0);
     void Ring(const Vec3& center, float radius, float thickness, Color color, float glow = 0);
+
+    void Patch(Vec3 a, Vec3 b, Vec3 c, Vec3 d, Color color)
+    {
+        Quad(a, b, c, d, color);
+    }
+
+    void Crown(Vec3 center, Vec3 radii, Color color, bool conifer = false);
+    void GrassTuft(Vec3 base, float height, Color color, float angle);
     void EndWorld();
     void BeginHud();
     void Panel(float x, float y, float width, float height, Color color);
-    void Text(float x, float y, const std::wstring& text, int fontSize, Color color, int wrapWidth = 1000);
+    void Text(float x,
+        float y,
+        const std::wstring& text,
+        int fontSize,
+        Color color,
+        int wrapWidth = 1000);
     void EndHud();
+
 private:
-    struct Vertex { Vec3 position, normal; Color color; float glow, surface; };
-    struct UiVertex { float x, y, u, v; };
-    struct TextTexture { GLuint texture = 0; int width = 0, height = 0; };
+    struct Vertex
+    {
+        Vec3 position, normal;
+        Color color;
+        float glow, surface;
+    };
+
+    struct UiVertex
+    {
+        float x, y, u, v;
+    };
+
+    struct TextTexture
+    {
+        GLuint texture = 0;
+        int width = 0, height = 0;
+    };
+
     void Triangle(Vec3 a, Vec3 b, Vec3 c, Color color, float glow = 0);
     void Quad(Vec3 a, Vec3 b, Vec3 c, Vec3 d, Color color, float glow = 0);
     void UiQuad(float x, float y, float w, float h, GLuint texture, Color color);
     GLuint Program(const char* vertexFile, const char* fragmentFile);
     TextTexture Rasterize(const std::wstring& text, int fontSize, int wrapWidth);
+    bool CreateTargets();
+    void DeleteTargets();
+    bool CreateShadowTarget();
+    void Composite();
     bool initialized = false;
     int width = 1, height = 1;
     GLuint worldProgram = 0, uiProgram = 0, worldVao = 0, worldVbo = 0, uiVao = 0, uiVbo = 0;
     GLint viewLocation = -1, lightLocation = -1, lightColorLocation = -1, targetLocation = -1;
     GLint interiorLocation = -1;
     float currentSurface = 0;
+    float frameTime = 0;
+    Vec3 viewTarget;
+    float viewHalfHeight = 12, viewAspect = 1;
+    std::chrono::steady_clock::time_point frameStart;
+    double geometryMs = 0, submitMs = 0, gpuMs = 0, updateMs = 0;
+    GLuint timerQuery = 0;
+    bool timerPending = false, timerActive = false;
+    size_t vertexCount = 0;
+    mutable std::chrono::steady_clock::time_point diagnosticsTime;
+    mutable std::wstring diagnosticsText;
+    Mat4 lightViewProjection;
+    GLuint shadowProgram = 0, postProgram = 0, blurProgram = 0, fullscreenVao = 0;
+    GLuint shadowFbo = 0, shadowDepth = 0;
+    GLuint sceneFbo = 0, sceneColor = 0, sceneDepth = 0;
+    GLuint bloomFbo[2] = {}, bloomColor[2] = {};
+    bool targetsReady = false;
+    static const int ShadowSize = 1024;
     GLint uiColorLocation = -1, uiTexturedLocation = -1;
     std::vector<Vertex> vertices;
     std::map<std::wstring, TextTexture> textCache;

@@ -21,6 +21,11 @@
     <Text Include="ReadMe.txt" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="RepairMinigame.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="Town.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="NpcBehavior.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="Characters.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="OpenWorld.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="Game.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
@@ -38,6 +43,12 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="RepairMinigame.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="Town.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="NpcBehavior.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="Characters.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="OpenWorld.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="RendererPipeline.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="Game.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
@@ -52,6 +63,11 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <None Include="Shaders\Shadow.vs"><Filter>소스 파일\Shaders</Filter></None>
+    <None Include="Shaders\Shadow.fs"><Filter>소스 파일\Shaders</Filter></None>
+    <None Include="Shaders\Fullscreen.vs"><Filter>소스 파일\Shaders</Filter></None>
+    <None Include="Shaders\Blur.fs"><Filter>소스 파일\Shaders</Filter></None>
+    <None Include="Shaders\Post.fs"><Filter>소스 파일\Shaders</Filter></None>
     <None Include="Shaders\World.vs">
       <Filter>소스 파일\Shaders</Filter>
     </None>

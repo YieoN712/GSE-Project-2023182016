@@ -162,6 +162,11 @@
     <Text Include="ReadMe.txt" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="RepairMinigame.h" />
+    <ClInclude Include="Town.h" />
+    <ClInclude Include="NpcBehavior.h" />
+    <ClInclude Include="Characters.h" />
+    <ClInclude Include="OpenWorld.h" />
     <ClInclude Include="Game.h" />
     <ClInclude Include="Math3D.h" />
     <ClInclude Include="Renderer.h" />
@@ -169,6 +174,12 @@
     <ClInclude Include="targetver.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="RepairMinigame.cpp" />
+    <ClCompile Include="Town.cpp" />
+    <ClCompile Include="NpcBehavior.cpp" />
+    <ClCompile Include="Characters.cpp" />
+    <ClCompile Include="OpenWorld.cpp" />
+    <ClCompile Include="RendererPipeline.cpp" />
     <ClCompile Include="Game.cpp" />
     <ClCompile Include="Renderer.cpp" />
     <ClCompile Include="SimpleGame.cpp" />
@@ -180,6 +191,11 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <None Include="Shaders\Shadow.vs" />
+    <None Include="Shaders\Shadow.fs" />
+    <None Include="Shaders\Fullscreen.vs" />
+    <None Include="Shaders\Blur.fs" />
+    <None Include="Shaders\Post.fs" />
     <None Include="Shaders\World.vs" />
     <None Include="Shaders\World.fs" />
     <None Include="Shaders\SolidRect.fs" />

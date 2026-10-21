@@ -27,67 +27,140 @@ namespace
 
     void RenderScene()
     {
-        if(!renderer || !game) return;
-        game->Draw(*renderer); glutSwapBuffers();
+        if (!renderer || !game)
+            return;
+        game->Draw(*renderer);
+        glutSwapBuffers();
     }
+
     void Tick(int)
     {
-        if(!game || !renderer) return;
-        auto now=Clock::now();
-        double elapsed=std::chrono::duration<double>(now-previous).count(); previous=now;
-        DWORD foregroundProcess=0;
-        GetWindowThreadProcessId(GetForegroundWindow(),&foregroundProcess);
-        if(foregroundProcess!=GetCurrentProcessId()) game->ClearInput();
-        accumulator+=(std::min)(elapsed,0.15);
-        const double step=1.0/60.0;
-        while(accumulator>=step) { game->Update(static_cast<float>(step)); accumulator-=step; }
-        glutPostRedisplay(); glutTimerFunc(16,Tick,0);
+        if (!game || !renderer)
+            return;
+        auto now = Clock::now();
+        double elapsed = std::chrono::duration<double>(now - previous).count();
+        previous = now;
+        DWORD foregroundProcess = 0;
+        GetWindowThreadProcessId(GetForegroundWindow(), &foregroundProcess);
+        if (foregroundProcess != GetCurrentProcessId())
+            game->ClearInput();
+        accumulator += (std::min)(elapsed, 0.15);
+        const double step = 1.0 / 60.0;
+        auto updateStart = Clock::now();
+        while (accumulator >= step)
+        {
+            game->Update(static_cast<float>(step));
+            accumulator -= step;
+        }
+        renderer->SetUpdateTime(
+            std::chrono::duration<double, std::milli>(Clock::now() - updateStart).count());
+        glutPostRedisplay();
+        glutTimerFunc(16, Tick, 0);
     }
-    void Resize(int width,int height) { if(renderer) renderer->Resize(width,height); }
-    void KeyDown(unsigned char key,int,int) { if(game) game->KeyDown(key); }
-    void KeyUp(unsigned char key,int,int) { if(game) game->KeyUp(key); }
-    void Special(int key,int,int) { if(game) game->SpecialKey(key); }
-    void Wheel(int,int direction,int,int) { if(game) game->Zoom(direction); }
-    void Entry(int state) { if(state==GLUT_LEFT && game) game->ClearInput(); }
+
+    void Resize(int width, int height)
+    {
+        if (renderer)
+            renderer->Resize(width, height);
+    }
+
+    void KeyDown(unsigned char key, int, int)
+    {
+        if (game)
+            game->KeyDown(key);
+    }
+
+    void KeyUp(unsigned char key, int, int)
+    {
+        if (game)
+            game->KeyUp(key);
+    }
+
+    void Special(int key, int, int)
+    {
+        if (game)
+            game->SpecialKey(key);
+    }
+
+    void SpecialUp(int key, int, int)
+    {
+        if (game)
+            game->SpecialKeyUp(key);
+    }
+
+    void Wheel(int, int direction, int, int)
+    {
+        if (game)
+            game->Zoom(direction);
+    }
+
+    void Entry(int state)
+    {
+        if (state == GLUT_LEFT && game)
+            game->ClearInput();
+    }
+
     void Close()
     {
-        if(game) game->SaveManually();
+        if (game)
+            game->SaveManually();
         // freeglut invokes this while the window/context still exists.
-        renderer.reset(); game.reset();
+        renderer.reset();
+        game.reset();
     }
 }
 
-int main(int argc,char** argv)
+int main(int argc, char** argv)
 {
-    glutInit(&argc,argv);
-    glutInitContextVersion(3,3); glutInitContextProfile(GLUT_CORE_PROFILE);
-    glutInitDisplayMode(GLUT_DOUBLE|GLUT_RGBA|GLUT_DEPTH|GLUT_MULTISAMPLE);
-    glutInitWindowSize(1440,900); glutInitWindowPosition(80,40);
-    glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE,GLUT_ACTION_GLUTMAINLOOP_RETURNS);
+    glutInit(&argc, argv);
+    glutInitContextVersion(3, 3);
+    glutInitContextProfile(GLUT_CORE_PROFILE);
+    glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA | GLUT_DEPTH | GLUT_MULTISAMPLE);
+    glutInitWindowSize(1440, 900);
+    glutInitWindowPosition(80, 40);
+    glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_GLUTMAINLOOP_RETURNS);
     glutCreateWindow("Gray Dawn | Ernheim - Tutorial Prototype");
-    glewExperimental=GL_TRUE;
-    GLenum glewResult=glewInit();
+    glewExperimental = GL_TRUE;
+    GLenum glewResult = glewInit();
     // GLEW may leave GL_INVALID_ENUM after probing a core context.
-    while(glGetError()!=GL_NO_ERROR) {}
-    if(glewResult!=GLEW_OK || !GLEW_VERSION_3_3)
+    while (glGetError() != GL_NO_ERROR)
+    {
+    }
+    if (glewResult != GLEW_OK || !GLEW_VERSION_3_3)
     {
         std::cerr << "OpenGL 3.3 and successful GLEW initialization are required.\n";
-        MessageBoxW(nullptr,L"OpenGL 3.3을 지원하는 그래픽 드라이버가 필요합니다.",L"Gray Dawn",MB_OK|MB_ICONERROR);
-        glutDestroyWindow(glutGetWindow()); return 1;
+        MessageBoxW(nullptr,
+            L"OpenGL 3.3을 지원하는 그래픽 드라이버가 필요합니다.",
+            L"Gray Dawn",
+            MB_OK | MB_ICONERROR);
+        glutDestroyWindow(glutGetWindow());
+        return 1;
     }
-    renderer=std::make_unique<Renderer>(1440,900);
-    if(!renderer->IsInitialized())
+    renderer = std::make_unique<Renderer>(1440, 900);
+    if (!renderer->IsInitialized())
     {
-        MessageBoxW(nullptr,L"렌더러 초기화 실패. 콘솔의 셰이더 오류와 실행 폴더의 Shaders 폴더를 확인하세요.",L"Gray Dawn",MB_OK|MB_ICONERROR);
-        renderer.reset(); glutDestroyWindow(glutGetWindow()); return 1;
+        MessageBoxW(nullptr,
+            L"렌더러 초기화 실패. 콘솔의 셰이더 오류와 실행 폴더의 Shaders 폴더를 확인하세요.",
+            L"Gray Dawn",
+            MB_OK | MB_ICONERROR);
+        renderer.reset();
+        glutDestroyWindow(glutGetWindow());
+        return 1;
     }
-    game=std::make_unique<Game>();
+    game = std::make_unique<Game>();
     glEnable(GL_MULTISAMPLE);
     glutIgnoreKeyRepeat(1);
-    glutDisplayFunc(RenderScene); glutReshapeFunc(Resize);
-    glutKeyboardFunc(KeyDown); glutKeyboardUpFunc(KeyUp); glutSpecialFunc(Special);
-    glutMouseWheelFunc(Wheel); glutEntryFunc(Entry); glutCloseFunc(Close);
-    previous=Clock::now(); glutTimerFunc(0,Tick,0);
+    glutDisplayFunc(RenderScene);
+    glutReshapeFunc(Resize);
+    glutKeyboardFunc(KeyDown);
+    glutKeyboardUpFunc(KeyUp);
+    glutSpecialFunc(Special);
+    glutSpecialUpFunc(SpecialUp);
+    glutMouseWheelFunc(Wheel);
+    glutEntryFunc(Entry);
+    glutCloseFunc(Close);
+    previous = Clock::now();
+    glutTimerFunc(0, Tick, 0);
     glutMainLoop();
     return 0;
 }

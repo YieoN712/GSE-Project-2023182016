@@ -1,4 +1,14 @@
-﻿  Game.cpp
+﻿  stdafx.cpp
+  RepairMinigame.cpp
+  Town.cpp
+C:\Uni\GSE-Project-2023182016\SimpleGame\Town.cpp(164,20): warning C4244: '인수': 'size_t'에서 'float'(으)로 변환하면서 데이터가 손실될 수 있습니다.
+  (소스 파일 '/Town.cpp'을(를) 컴파일하는 중)
+  
+  NpcBehavior.cpp
+  Characters.cpp
+  OpenWorld.cpp
+  RendererPipeline.cpp
+  Game.cpp
   Renderer.cpp
   SimpleGame.cpp
   코드를 생성하고 있습니다...

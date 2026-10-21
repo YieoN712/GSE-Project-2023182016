@@ -1,17 +1,16 @@
 #pragma once
 
 #include "Math3D.h"
+#include "Characters.h"
+#include "OpenWorld.h"
+#include "Town.h"
+#include "NpcBehavior.h"
+#include "RepairMinigame.h"
+#include <set>
 #include <string>
 #include <vector>
 
 class Renderer;
-
-struct House
-{
-    Vec3 center, size;
-    Color walls, roof;
-    const wchar_t* name;
-};
 
 struct Villager
 {
@@ -21,18 +20,37 @@ struct Villager
     const wchar_t* greeting;
     float phase;
     bool walks;
+    bool interactive = false, moving = false;
+    CharacterRole role = CharacterRole::Resident;
+    Vec3 goal, direction = Vec3(0, 0, 1);
+    float stride = 0, pause = 0;
+    std::vector<Vec3> routine, path;
+    size_t routineStop = 0, pathStop = 0;
+    int activity = 0;
+    NpcBehavior::Plan behavior;
+    bool behaviorReady = false, inside = false;
 };
 
 struct TutorialState
 {
     Vec3 player = Vec3(-3.3f, 0, 1.1f);
     bool inWorkshop = true, introductionDone = false;
+
     // 0 movement, 1 toolbox, 2 workbench, 3 visitor entering, 4 briefing, 5 explore.
     int tutorialStage = 0;
+
     bool villageEntered = false;
     bool accepted = false, completed = false;
-    bool lamps[2] = { false, false };
+    bool lamps[2] = {false, false};
     bool clue = false;
+
+    int riaPhase = 0, riaWaypoint = 0; // inside / travelling / waiting
+    Vec3 riaPosition = Vec3(-13, 0, 8.8f);
+
+    std::set<std::pair<int, int>> forestDiscoveries;
+
+    float hour = 5.5f;
+    int coins = 100, bread = 0, herbs = 0;
 };
 
 class Game
@@ -44,6 +62,7 @@ public:
     void KeyDown(unsigned char key);
     void KeyUp(unsigned char key);
     void SpecialKey(int key);
+    void SpecialKeyUp(int key);
     void ClearInput();
     void Zoom(int direction);
     void SaveManually();
@@ -64,17 +83,50 @@ private:
     void DrawWorld(Renderer& renderer);
     void DrawWorkshop(Renderer& renderer);
     void DrawHud(Renderer& renderer);
+    void BuildRoutine(Villager& resident, size_t index);
+    bool FindPath(Vec3 from, Vec3 to, std::vector<Vec3>& path) const;
+    void ResetProgress();
+    void Buy(int item);
+    void OpenShop(int shop);
+    bool ShopOpen(int shop) const;
+    void StartRepair(int target);
+    void FinishRepair();
+    void DrawRepairHud(Renderer& renderer);
 
     TutorialState state;
     std::vector<House> houses;
     std::vector<Villager> villagers;
     std::vector<Vec3> trees;
-    Vec3 camera, facing = Vec3(0,0,-1);
+    mutable std::vector<signed char> navigationLinks;
+    OpenWorld world;
+
+    struct Footstep
+    {
+        Vec3 position, velocity;
+        float life, seed;
+    };
+
+    std::vector<Footstep> footsteps;
+    float footstepDistance = 0, riaStride = 0;
+    bool riaMoving = false;
+
+    Vec3 camera, facing = Vec3(0, 0, -1);
     bool keys[256] = {};
+
     bool journal = false, paused = false;
     float time = 0, walkCycle = 0, zoom = 11.5f, toastTime = 0;
+
     float walkedDistance = 0, clientArrivalTime = 0;
     bool moving = false;
+    bool running = false;
+    RepairMinigame repair;
+    int repairTarget = -1;
+
+    bool diagnostics = false;
+    float resetConfirmTime = 0;
+    int shop = -1;
+    unsigned int footstepIndex = 0;
+
     std::vector<std::wstring> dialoguePages;
     size_t dialoguePage = 0;
     bool acceptQuestAfterDialogue = false;

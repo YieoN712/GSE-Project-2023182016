@@ -1,2 +1,8 @@
-﻿  Renderer.cpp
-  SimpleGame.vcxproj -> F:\BaseProject\x64\Debug\SimpleGame.exe
+﻿  stdafx.cpp
+  Game.cpp
+  Renderer.cpp
+  SimpleGame.cpp
+  코드를 생성하고 있습니다...
+  SimpleGame.vcxproj -> C:\Uni\GSE-Project-2023182016\x64\Debug\SimpleGame.exe
+  'pwsh.exe' is not recognized as an internal or external command,
+  operable program or batch file.

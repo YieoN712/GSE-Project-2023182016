@@ -7,83 +7,87 @@ it under the terms of the What The Hell License. Do it plz.
 This program is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY.
 */
-
 #include "stdafx.h"
-#include <iostream>
-#include "Dependencies\glew.h"
-#include "Dependencies\freeglut.h"
-
+#include "Dependencies/glew.h"
+#include "Dependencies/freeglut.h"
 #include "Renderer.h"
+#include "Game.h"
+#include <Windows.h>
+#include <memory>
+#include <iostream>
+#include <chrono>
 
-Renderer *g_Renderer = NULL;
-
-void RenderScene(void)
+namespace
 {
-	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-	glClearColor(0.0f, 0.3f, 0.3f, 1.0f);
+    std::unique_ptr<Renderer> renderer;
+    std::unique_ptr<Game> game;
+    using Clock = std::chrono::steady_clock;
+    Clock::time_point previous;
+    double accumulator = 0;
 
-	// Renderer Test
-	g_Renderer->DrawSolidRect(0, 0, 0, 4, 1, 0, 1, 1);
-
-	glutSwapBuffers();
+    void RenderScene()
+    {
+        if(!renderer || !game) return;
+        game->Draw(*renderer); glutSwapBuffers();
+    }
+    void Tick(int)
+    {
+        if(!game || !renderer) return;
+        auto now=Clock::now();
+        double elapsed=std::chrono::duration<double>(now-previous).count(); previous=now;
+        DWORD foregroundProcess=0;
+        GetWindowThreadProcessId(GetForegroundWindow(),&foregroundProcess);
+        if(foregroundProcess!=GetCurrentProcessId()) game->ClearInput();
+        accumulator+=(std::min)(elapsed,0.15);
+        const double step=1.0/60.0;
+        while(accumulator>=step) { game->Update(static_cast<float>(step)); accumulator-=step; }
+        glutPostRedisplay(); glutTimerFunc(16,Tick,0);
+    }
+    void Resize(int width,int height) { if(renderer) renderer->Resize(width,height); }
+    void KeyDown(unsigned char key,int,int) { if(game) game->KeyDown(key); }
+    void KeyUp(unsigned char key,int,int) { if(game) game->KeyUp(key); }
+    void Special(int key,int,int) { if(game) game->SpecialKey(key); }
+    void Wheel(int,int direction,int,int) { if(game) game->Zoom(direction); }
+    void Entry(int state) { if(state==GLUT_LEFT && game) game->ClearInput(); }
+    void Close()
+    {
+        if(game) game->SaveManually();
+        // freeglut invokes this while the window/context still exists.
+        renderer.reset(); game.reset();
+    }
 }
 
-void Idle(void)
+int main(int argc,char** argv)
 {
-	RenderScene();
-}
-
-void MouseInput(int button, int state, int x, int y)
-{
-	RenderScene();
-}
-
-void KeyInput(unsigned char key, int x, int y)
-{
-	RenderScene();
-}
-
-void SpecialKeyInput(int key, int x, int y)
-{
-	RenderScene();
-}
-
-int main(int argc, char **argv)
-{
-	// Initialize GL things
-	glutInit(&argc, argv);
-	glutInitDisplayMode(GLUT_DEPTH | GLUT_DOUBLE | GLUT_RGBA);
-	glutInitWindowPosition(0, 0);
-	glutInitWindowSize(500, 500);
-	glutCreateWindow("Game Software Engineering KPU");
-
-	glewInit();
-	if (glewIsSupported("GL_VERSION_3_0"))
-	{
-		std::cout << " GLEW Version is 3.0\n ";
-	}
-	else
-	{
-		std::cout << "GLEW 3.0 not supported\n ";
-	}
-
-	// Initialize Renderer
-	g_Renderer = new Renderer(500, 500);
-	if (!g_Renderer->IsInitialized())
-	{
-		std::cout << "Renderer could not be initialized.. \n";
-	}
-
-	glutDisplayFunc(RenderScene);
-	glutIdleFunc(Idle);
-	glutKeyboardFunc(KeyInput);
-	glutMouseFunc(MouseInput);
-	glutSpecialFunc(SpecialKeyInput);
-
-	glutMainLoop();
-
-	delete g_Renderer;
-
+    glutInit(&argc,argv);
+    glutInitContextVersion(3,3); glutInitContextProfile(GLUT_CORE_PROFILE);
+    glutInitDisplayMode(GLUT_DOUBLE|GLUT_RGBA|GLUT_DEPTH|GLUT_MULTISAMPLE);
+    glutInitWindowSize(1440,900); glutInitWindowPosition(80,40);
+    glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE,GLUT_ACTION_GLUTMAINLOOP_RETURNS);
+    glutCreateWindow("Gray Dawn | Ernheim - Tutorial Prototype");
+    glewExperimental=GL_TRUE;
+    GLenum glewResult=glewInit();
+    // GLEW may leave GL_INVALID_ENUM after probing a core context.
+    while(glGetError()!=GL_NO_ERROR) {}
+    if(glewResult!=GLEW_OK || !GLEW_VERSION_3_3)
+    {
+        std::cerr << "OpenGL 3.3 and successful GLEW initialization are required.\n";
+        MessageBoxW(nullptr,L"OpenGL 3.3을 지원하는 그래픽 드라이버가 필요합니다.",L"Gray Dawn",MB_OK|MB_ICONERROR);
+        glutDestroyWindow(glutGetWindow()); return 1;
+    }
+    renderer=std::make_unique<Renderer>(1440,900);
+    if(!renderer->IsInitialized())
+    {
+        MessageBoxW(nullptr,L"렌더러 초기화 실패. 콘솔의 셰이더 오류와 실행 폴더의 Shaders 폴더를 확인하세요.",L"Gray Dawn",MB_OK|MB_ICONERROR);
+        renderer.reset(); glutDestroyWindow(glutGetWindow()); return 1;
+    }
+    game=std::make_unique<Game>();
+    glEnable(GL_MULTISAMPLE);
+    glutIgnoreKeyRepeat(1);
+    glutDisplayFunc(RenderScene); glutReshapeFunc(Resize);
+    glutKeyboardFunc(KeyDown); glutKeyboardUpFunc(KeyUp); glutSpecialFunc(Special);
+    glutMouseWheelFunc(Wheel); glutEntryFunc(Entry); glutCloseFunc(Close);
+    previous=Clock::now(); glutTimerFunc(0,Tick,0);
+    glutMainLoop();
     return 0;
 }
-

@@ -1,13 +1,9 @@
-#version 330
-
-in vec3 a_Position;
-uniform vec4 u_Trans;
-
+#version 330 core
+layout(location=0) in vec2 a_Position;
+layout(location=1) in vec2 a_Uv;
+out vec2 v_Uv;
 void main()
 {
-	vec4 newPosition;
-	newPosition.xy = a_Position.xy*u_Trans.w + u_Trans.xy;
-	newPosition.z = 0;
-	newPosition.w= 1;
-	gl_Position = newPosition;
+    v_Uv = a_Uv;
+    gl_Position = vec4(a_Position.x / 800.0 - 1.0, 1.0 - a_Position.y / 450.0, 0.0, 1.0);
 }

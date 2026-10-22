@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "NpcBehavior.h"
+#include "Town.h"
 #include <vector>
 
 namespace
@@ -76,31 +77,34 @@ NpcBehavior::Plan NpcBehavior::Evaluate(CharacterRole role, float hour, bool fin
     // Each interactive role owns a priority selector of conditional action sequences.
     // Movement is executed by Game; rendering and persistence are not owned by the tree.
     static const Node herbalist =
-        selector({during(4, 7, action(Vec3(-62, 0, -52), Activity::Gather)),
-            during(7, 12, action(Vec3(-22, 0, 12), Activity::Sell)),
-            during(12, 18, action(Vec3(-36, 0, 33), Activity::Rest)),
-            action(Vec3(-36, 0, 33), Activity::Rest)});
-    static const Node keeper = selector({during(7, 12, action(Vec3(-14, 0, 9), Activity::Repair)),
-        during(12, 14, action(Vec3(-5, 0, -1), Activity::Rest)),
-        during(14, 19, action(Vec3(-14, 0, 9), Activity::Repair)),
-        action(Vec3(-14, 0, 9), Activity::Rest, true)});
-    static const Node merchant = selector({during(4, 7, action(Vec3(22, 0, 7), Activity::Repair)),
-        during(7, 16, action(Vec3(14, 0, 11), Activity::Sell)),
-        during(16, 19, action(Vec3(22, 0, 7), Activity::Ledger)),
-        action(Vec3(22, 0, 7), Activity::Rest)});
-    static const Node banker = selector({during(8, 17, action(Vec3(-24, 0, -8), Activity::Ledger)),
-        during(17, 19, action(Vec3(-5, 0, -1), Activity::Rest)),
-        action(Vec3(-24, 0, 34), Activity::Rest)});
-    static const Node guard = selector({during(4, 10, action(Vec3(-4, 0, -68), Activity::Patrol)),
-        during(10, 12, action(Vec3(-14, 0, -53), Activity::Rest)),
-        during(12, 20, action(Vec3(68, 0, -4), Activity::Patrol)),
-        action(Vec3(-14, 0, -53), Activity::Patrol)});
-    static const Node ria = selector({action(Vec3(-3, 0, 1), Activity::Wait)});
+        selector({during(4, 7, action(Town::HerbGarden(), Activity::Gather)),
+            during(7, 12, action(Town::StallApproach(5), Activity::Sell)),
+            during(12, 18, action(Town::Approach(Town::Landmark(3)), Activity::Rest)),
+            action(Town::Approach(Town::Landmark(3)), Activity::Rest)});
+    static const Node keeper = selector({during(7, 12, action(Town::Arrival(), Activity::Repair)),
+        during(12, 14, action(Vec3(-7, 0, 6), Activity::Rest)),
+        during(14, 19, action(Town::Arrival(), Activity::Repair)),
+        action(Town::Arrival(), Activity::Rest, true)});
+    static const Node merchant =
+        selector({during(4, 7, action(Town::Approach(Town::Landmark(4)), Activity::Repair)),
+            during(7, 16, action(Town::StallApproach(0), Activity::Sell)),
+            during(16, 19, action(Town::Approach(Town::Landmark(4)), Activity::Ledger)),
+            action(Town::Approach(Town::Landmark(4)), Activity::Rest)});
+    static const Node banker =
+        selector({during(8, 17, action(Town::Approach(Town::Landmark(2)), Activity::Ledger)),
+            during(17, 19, action(Vec3(-7, 0, 6), Activity::Rest)),
+            action(Town::Approach(Town::Landmark(7)), Activity::Rest)});
+    static const Node guard =
+        selector({during(4, 10, action(Vec3(-4, 0, -(Town::Wall - 6)), Activity::Patrol)),
+            during(10, 12, action(Town::Approach(Town::Landmark(6)), Activity::Rest)),
+            during(12, 20, action(Vec3(Town::Wall - 6, 0, -4), Activity::Patrol)),
+            action(Town::Approach(Town::Landmark(6)), Activity::Patrol)});
+    static const Node ria = selector({action(Town::RiaStop(), Activity::Wait)});
     if (role == CharacterRole::Keeper && !finished)
-        return {Vec3(-14, 0, 9), Activity::Rest, true};
+        return {Town::Arrival(), Activity::Rest, true};
     // Ria's introduction/travel is a higher-priority story branch; never schedule her away from reporting.
     if (role == CharacterRole::Ria && riaPhase != 2)
-        return {Vec3(-3, 0, 1), Activity::Wait, false};
+        return {Town::RiaStop(), Activity::Wait, false};
     const Node* tree = role == CharacterRole::Herbalist  ? &herbalist
                        : role == CharacterRole::Keeper   ? &keeper
                        : role == CharacterRole::Guard    ? &guard

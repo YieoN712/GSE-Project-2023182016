@@ -13,6 +13,11 @@ void Characters::Draw(Renderer& r,
     Vec3 facing,
     int activity)
 {
+    ActorScope actor(r,
+        role == CharacterRole::Player ? "entity/player"
+        : role == CharacterRole::Ria  ? "entity/npc_0"
+                                      : "",
+        p);
     bool ria = role == CharacterRole::Ria, player = role == CharacterRole::Player;
     facing = Normalize(facing);
     if (Length(facing) < 0.5f)
@@ -140,6 +145,10 @@ void Characters::Draw(Renderer& r,
     }
     if (role == CharacterRole::Banker)
     {
+        r.SetSurface(Surface::Cloth);
+        Color felt(.17f, .20f, .22f);
+        r.Cylinder(base + Vec3(0, 1.74f, 0), base + Vec3(0, 2.02f, 0), .22f, felt);
+        r.Ellipsoid(base + Vec3(0, 1.73f, 0), Vec3(.31f, .035f, .29f), felt);
         r.SetSurface(Surface::Plain);
         r.Box(base + facing * .36f + Vec3(0, .97f, 0),
             Vec3(.30f, .08f, .23f),
@@ -150,6 +159,22 @@ void Characters::Draw(Renderer& r,
                 .052f,
                 .009f,
                 Color(.65f, .52f, .28f));
+    }
+    if (role == CharacterRole::Resident || player || role == CharacterRole::Keeper)
+    {
+        r.SetSurface(Surface::Cloth);
+        r.Ellipsoid(base + Vec3(0, 1.77f, 0), Vec3(.25f, .10f, .24f), coat);
+        r.Ellipsoid(base + facing * .17f + Vec3(0, 1.73f, 0), Vec3(.22f, .025f, .18f), leather);
+        if (player || role == CharacterRole::Keeper)
+        {
+            r.SetSurface(Surface::Metal);
+            for (int sign : {-1, 1})
+                r.Torus(base + facing * .20f + side * (sign * .085f) + Vec3(0, 1.77f, 0),
+                    facing,
+                    .060f,
+                    .018f,
+                    Color(.61f, .43f, .21f));
+        }
     }
     r.SetSurface(Surface::Plain);
 }

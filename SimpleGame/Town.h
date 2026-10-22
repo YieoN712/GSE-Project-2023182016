@@ -8,17 +8,47 @@ struct House
     Vec3 center, size;
     Color walls, roof;
     const wchar_t* name;
+    float yaw = 0;
+    int street = -1, backPeer = -1;
 };
 
 namespace Town
 {
+    enum class District
+    {
+        Civic,
+        Commercial,
+        Affluent,
+        Working,
+        Rural
+    };
+    District DistrictAt(Vec3 point);
+    void DrawArchitecture(Renderer& r, const House& house, size_t index);
+    void DrawOutskirts(Renderer& r);
+    bool ReservedScenery(Vec3 point);
+    bool SceneryBlocked(Vec3 point);
+
     struct Road
     {
         Vec3 center, size;
         bool dirt;
+        float yaw = 0;
+        Vec3 right, forward;
     };
 
-    constexpr float Half = 73, Wall = 74;
+    constexpr float Half = 146, Wall = 148, Plaza = 18;
+    Vec3 Rotate(Vec3 p, float yaw);
+    Vec3 Local(const House& house, Vec3 point);
+    bool BuildingBlocked(const House& house, Vec3 point, float margin = .32f);
+    const House& Landmark(size_t index);
+    Vec3 Door(const House& house);
+    Vec3 Approach(const House& house);
+    Vec3 Arrival();
+    Vec3 LampSite(int index);
+    Vec3 Stall(int index);
+    Vec3 StallApproach(int index);
+    Vec3 RiaStop();
+    Vec3 HerbGarden();
     bool InTown(Vec3 p);
     bool WallBlocked(Vec3 p);
     float RoadDistance(Vec3 p);
@@ -29,4 +59,5 @@ namespace Town
     void DrawGround(Renderer& r);
     void DrawWalls(Renderer& r);
     void DrawHall(Renderer& r, const House& hall, float alpha);
+    void DrawFountain(Renderer& r);
 }

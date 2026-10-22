@@ -245,6 +245,7 @@ void Renderer::BeginWorld(const Vec3& target,
         GL_FALSE,
         lightViewProjection.m);
     glUniform1f(glGetUniformLocation(worldProgram, "u_Time"), frameTime);
+    glUniform1f(glGetUniformLocation(worldProgram, "u_TownBoundary"), townBoundary);
     glUniform3f(glGetUniformLocation(worldProgram, "u_Eye"),
         target.x + 24,
         target.y + 28,
@@ -288,6 +289,7 @@ void Renderer::Quad(Vec3 a, Vec3 b, Vec3 c, Vec3 d, Color color, float glow)
 
 void Renderer::Box(const Vec3& c, const Vec3& size, Color color, float glow)
 {
+    ActorScope object(*this, "", c);
     if (!Visible(c, Length(size) * 0.5f))
         return;
     Vec3 h = size * 0.5f;
@@ -309,6 +311,7 @@ void Renderer::Box(const Vec3& c, const Vec3& size, Color color, float glow)
 
 void Renderer::Roof(const Vec3& c, float w, float d, float h, Color color)
 {
+    ActorScope object(*this, "", c);
     Vec3 a = c + Vec3(-w / 2, 0, -d / 2), b = c + Vec3(w / 2, 0, -d / 2),
          e = c + Vec3(-w / 2, 0, d / 2), f = c + Vec3(w / 2, 0, d / 2);
     Vec3 l = c + Vec3(-w / 2, h, 0), r = c + Vec3(w / 2, h, 0);
@@ -320,6 +323,7 @@ void Renderer::Roof(const Vec3& c, float w, float d, float h, Color color)
 
 void Renderer::Cone(const Vec3& base, float radius, float h, Color color, int sides, float glow)
 {
+    ActorScope object(*this, "", base);
     if (!Visible(base + Vec3(0, h * 0.5f, 0), (std::max)(radius, h * 0.5f)))
         return;
     for (int i = 0; i < sides; ++i)
@@ -333,50 +337,56 @@ void Renderer::Cone(const Vec3& base, float radius, float h, Color color, int si
 
 void Renderer::Ellipsoid(const Vec3& center, const Vec3& radii, Color color, float glow)
 {
+    ActorScope object(*this, "", center);
     if (!Visible(center, (std::max)(radii.x, (std::max)(radii.y, radii.z))))
         return;
     if (radii.x <= 0 || radii.y <= 0 || radii.z <= 0)
         return;
     // Reuse a smooth unit sphere: no trigonometry or topology rebuilding per limb/frame.
-    static const std::vector<Vec3> sphere = []
-    {
-        std::vector<Vec3> mesh;
-        const int segments = 10, rings = 6;
-        auto point = [](int r, int s)
+    const auto& sphere = modelCache.Get("unit_sphere",
+        []
         {
-            float a = -Pi / 2 + Pi * r / 6, b = 2 * Pi * s / 10;
-            return Vec3(std::cos(a) * std::cos(b), std::sin(a), std::cos(a) * std::sin(b));
-        };
-        for (int r = 0; r < rings; ++r)
-            for (int s = 0; s < segments; ++s)
+            std::vector<ModelVertex> mesh;
+            const int segments = 12, rings = 6;
+            auto point = [](int r, int s)
             {
-                Vec3 a = point(r, s), b = point(r, s + 1), c = point(r + 1, s + 1),
-                     d = point(r + 1, s);
-                if (r > 0)
+                float a = -Pi / 2 + Pi * r / 6, b = 2 * Pi * s / 12;
+                return Vec3(std::cos(a) * std::cos(b), std::sin(a), std::cos(a) * std::sin(b));
+            };
+            for (int r = 0; r < rings; ++r)
+                for (int s = 0; s < segments; ++s)
                 {
-                    mesh.push_back(a);
-                    mesh.push_back(b);
-                    mesh.push_back(c);
+                    Vec3 a = point(r, s), b = point(r, s + 1), c = point(r + 1, s + 1),
+                         d = point(r + 1, s);
+                    if (r > 0)
+                    {
+                        mesh.push_back({a, a, Color(1, 1, 1)});
+                        mesh.push_back({b, b, Color(1, 1, 1)});
+                        mesh.push_back({c, c, Color(1, 1, 1)});
+                    }
+                    if (r < rings - 1)
+                    {
+                        mesh.push_back({a, a, Color(1, 1, 1)});
+                        mesh.push_back({c, c, Color(1, 1, 1)});
+                        mesh.push_back({d, d, Color(1, 1, 1)});
+                    }
                 }
-                if (r < rings - 1)
-                {
-                    mesh.push_back(a);
-                    mesh.push_back(c);
-                    mesh.push_back(d);
-                }
-            }
-        return mesh;
-    }();
-    for (const auto& u : sphere)
+            return mesh;
+        });
+    for (const auto& vertex : sphere)
+    {
+        const auto& u = vertex.position;
         vertices.push_back({center + Vec3(u.x * radii.x, u.y * radii.y, u.z * radii.z),
             Normalize(Vec3(u.x / radii.x, u.y / radii.y, u.z / radii.z)),
             color,
             glow,
             currentSurface});
+    }
 }
 
 void Renderer::Cylinder(const Vec3& start, const Vec3& end, float radius, Color color, float glow)
 {
+    ActorScope object(*this, "", start);
     if (!Visible((start + end) * 0.5f, Length(end - start) * 0.5f + radius))
         return;
     Vec3 axis = Normalize(end - start);
@@ -384,20 +394,22 @@ void Renderer::Cylinder(const Vec3& start, const Vec3& end, float radius, Color 
         return;
     Vec3 tangent = Normalize(Cross(axis, std::abs(axis.y) < 0.9f ? Vec3(0, 1, 0) : Vec3(1, 0, 0)));
     Vec3 bitangent = Cross(axis, tangent);
-    static const std::vector<Vec3> circle = []
-    {
-        std::vector<Vec3> points;
-        for (int i = 0; i <= 8; ++i)
+    const auto& circle = modelCache.Get("unit_circle10",
+        []
         {
-            float a = 2 * Pi * i / 8;
-            points.push_back(Vec3(std::cos(a), std::sin(a), 0));
-        }
-        return points;
-    }();
-    for (int i = 0; i < 8; ++i)
+            std::vector<ModelVertex> points;
+            for (int i = 0; i <= 10; ++i)
+            {
+                float a = 2 * Pi * i / 10;
+                points.push_back(
+                    {Vec3(std::cos(a), std::sin(a), 0), Vec3(0, 0, 1), Color(1, 1, 1)});
+            }
+            return points;
+        });
+    for (int i = 0; i < 10; ++i)
     {
-        Vec3 n1 = tangent * circle[i].x + bitangent * circle[i].y,
-             n2 = tangent * circle[i + 1].x + bitangent * circle[i + 1].y;
+        Vec3 n1 = tangent * circle[i].position.x + bitangent * circle[i].position.y,
+             n2 = tangent * circle[i + 1].position.x + bitangent * circle[i + 1].position.y;
         Vertex p{start + n1 * radius, n1, color, glow, currentSurface},
             q{start + n2 * radius, n2, color, glow, currentSurface};
         Vertex r{end + n2 * radius, n2, color, glow, currentSurface},
@@ -420,6 +432,7 @@ void Renderer::Torus(const Vec3& center,
     Color color,
     float glow)
 {
+    ActorScope object(*this, "", center);
     if (!Visible(center, radius + tubeRadius))
         return;
     Vec3 axis = Normalize(normal);
@@ -428,32 +441,30 @@ void Renderer::Torus(const Vec3& center,
     Vec3 u = Normalize(Cross(axis, std::abs(axis.y) < 0.9f ? Vec3(0, 1, 0) : Vec3(1, 0, 0))),
          v = Cross(axis, u);
 
-    struct Point
-    {
-        Vec3 radial, normal;
-    };
-
-    static const std::vector<Point> mesh = []
-    {
-        std::vector<Point> result;
-        auto point = [](int i, int j)
+    const auto& mesh = modelCache.Get("unit_torus19",
+        []
         {
-            float a = 2 * Pi * i / 16, b = 2 * Pi * j / 6;
-            Vec3 radial(std::cos(a), 0, std::sin(a));
-            return Point{radial, radial * std::cos(b) + Vec3(0, std::sin(b), 0)};
-        };
-        for (int i = 0; i < 16; ++i)
-            for (int j = 0; j < 6; ++j)
+            std::vector<ModelVertex> result;
+            auto point = [](int i, int j)
             {
-                Point a = point(i, j), b = point(i + 1, j), c = point(i + 1, j + 1),
-                      d = point(i, j + 1);
-                result.insert(result.end(), {a, b, c, a, c, d});
-            }
-        return result;
-    }();
+                float a = 2 * Pi * i / 19, b = 2 * Pi * j / 6;
+                Vec3 radial(std::cos(a), 0, std::sin(a));
+                return ModelVertex{radial,
+                    radial * std::cos(b) + Vec3(0, std::sin(b), 0),
+                    Color(1, 1, 1)};
+            };
+            for (int i = 0; i < 19; ++i)
+                for (int j = 0; j < 6; ++j)
+                {
+                    ModelVertex a = point(i, j), b = point(i + 1, j), c = point(i + 1, j + 1),
+                                d = point(i, j + 1);
+                    result.insert(result.end(), {a, b, c, a, c, d});
+                }
+            return result;
+        });
     for (const auto& p : mesh)
     {
-        Vec3 radial = u * p.radial.x + v * p.radial.z,
+        Vec3 radial = u * p.position.x + v * p.position.z,
              n = u * p.normal.x + axis * p.normal.y + v * p.normal.z;
         vertices.push_back(
             {center + radial * radius + n * tubeRadius, n, color, glow, currentSurface});
@@ -462,6 +473,7 @@ void Renderer::Torus(const Vec3& center,
 
 void Renderer::Disc(const Vec3& c, float radius, Color color, float glow)
 {
+    ActorScope object(*this, "", c);
     for (int i = 0; i < 32; ++i)
     {
         float a = 2 * Pi * i / 32, b = 2 * Pi * (i + 1) / 32;
@@ -475,6 +487,7 @@ void Renderer::Disc(const Vec3& c, float radius, Color color, float glow)
 
 void Renderer::Ring(const Vec3& c, float r, float thickness, Color color, float glow)
 {
+    ActorScope object(*this, "", c);
     for (int i = 0; i < 40; ++i)
     {
         float a = 2 * Pi * i / 40, b = 2 * Pi * (i + 1) / 40;
@@ -543,6 +556,7 @@ void Renderer::EndWorld()
 
 void Renderer::BeginHud()
 {
+    hudPass = true;
     float scale = (std::min)(width / 1600.0f, height / 900.0f);
     int w = static_cast<int>(1600 * scale), h = static_cast<int>(900 * scale);
     glViewport((width - w) / 2, (height - h) / 2, w, h);
@@ -556,6 +570,21 @@ void Renderer::BeginHud()
 
 void Renderer::UiQuad(float x, float y, float w, float h, GLuint texture, Color color)
 {
+    ActorScope object(*this, "", Vec3(x, y, 0));
+    if (scene && !actorStack.empty())
+    {
+        auto id = actorStack.back().id;
+        if (!scene->IsVisible(id))
+            return;
+        Vec3 p = scene->WorldTransform(id).Point(Vec3());
+        x = p.x;
+        y = p.y;
+        auto* actor = scene->Find(id);
+        float scale = scene->WorldTransform(id).scale;
+        w *= scale;
+        h *= scale;
+    }
+
     UiVertex v[] = {{x, y, 0, 0},
         {x, y + h, 0, 1},
         {x + w, y + h, 1, 1},
@@ -671,29 +700,47 @@ void Renderer::Text(float x,
     auto it = textCache.find(key);
     if (it == textCache.end())
     {
-        if (textCache.size() > 192)
+        if (textCache.size() >= 192)
         {
-            for (const auto& entry : textCache)
-                glDeleteTextures(1, &entry.second.texture);
-            textCache.clear();
+            // Evict only the least recently used label, preserving the active HUD.
+            auto oldest = textCache.begin();
+            for (auto entry = textCache.begin(); entry != textCache.end(); ++entry)
+                if (entry->second.lastUsed < oldest->second.lastUsed)
+                    oldest = entry;
+            glDeleteTextures(1, &oldest->second.texture);
+            textCache.erase(oldest);
         }
         TextTexture texture = Rasterize(text, size, wrapWidth);
         if (!texture.texture)
             return;
         it = textCache.emplace(key, texture).first;
     }
+    it->second.lastUsed = ++textUseCounter;
     UiQuad(x, y, float(it->second.width), float(it->second.height), it->second.texture, color);
 }
 
 void Renderer::EndHud()
 {
+    hudPass = false;
     glBindVertexArray(0);
     glDisable(GL_BLEND);
 }
 
 bool Renderer::Visible(const Vec3& p, float radius) const
 {
-    Vec3 d = p - viewTarget;
+    if (recordingModel || preparingAssets)
+        return true;
+    Vec3 point = p;
+    if (scene && !actorStack.empty())
+    {
+        ActorId id = actorStack.back().id;
+        if (!scene->IsVisible(id))
+            return false;
+        auto delta = scene->GeometryTransform(id);
+        point = delta.Point(p);
+        radius *= delta.scale;
+    }
+    Vec3 d = point - viewTarget;
     float x = (d.x - d.z) * 0.70710678f, y = d.y * 0.771389f - (d.x + d.z) * 0.449977f;
     return std::abs(x) < viewHalfHeight * viewAspect + radius + 3 &&
            std::abs(y) < viewHalfHeight + radius + 3;
@@ -712,28 +759,27 @@ std::wstring Renderer::Diagnostics() const
     out << L"형상 CPU " << geometryMs << L"ms / 제출 CPU " << submitMs << L"ms / 월드 GPU " << gpuMs
         << L"ms\n";
     out << L"정점 " << vertexCount << L" / 월드 패스 2 / 사후처리 3  (HUD 제외)";
+    out << L"\n모델 디스크 로드 " << modelCache.loaded << L" / 생성 " << modelCache.generated;
+    if (scene)
+        out << L" / Actor " << scene->Size();
     diagnosticsText = out.str();
     return diagnosticsText;
 }
 
 void Renderer::Crown(Vec3 center, Vec3 radii, Color color, bool conifer)
 {
+    ActorScope object(*this, "", center);
     if (radii.x <= 0 || radii.y <= 0 || radii.z <= 0)
         return;
     if (!Visible(center, (std::max)(radii.x, (std::max)(radii.y, radii.z))))
         return;
 
-    struct Point
-    {
-        Vec3 position, normal;
-    };
-
     auto make = [](bool fir)
     {
-        std::vector<Point> mesh;
+        std::vector<ModelVertex> mesh;
         auto point = [&](int ring, int segment)
         {
-            float y = ring / 8.0f, a = 2 * Pi * segment / 14;
+            float y = ring / 8.0f, a = 2 * Pi * segment / 17;
             float lobes = 1 + .045f * std::sin(a * 5) * std::sin(Pi * y) +
                           .025f * std::cos(a * 7) * std::sin(Pi * y);
             float radius = fir ? (1 - y) * (.94f + .18f * std::sin(Pi * y)) : std::sin(Pi * y);
@@ -745,13 +791,13 @@ void Renderer::Crown(Vec3 center, Vec3 radii, Color color, bool conifer)
                           .5f
                     : p.y;
             Vec3 n = fir ? Normalize(Vec3(std::cos(a), slope, std::sin(a))) : Normalize(p);
-            return Point{p, n};
+            return ModelVertex{p, n, Color(1, 1, 1)};
         };
         for (int row = 0; row < 8; ++row)
-            for (int col = 0; col < 14; ++col)
+            for (int col = 0; col < 17; ++col)
             {
-                Point a = point(row, col), b = point(row, col + 1), c = point(row + 1, col + 1),
-                      d = point(row + 1, col);
+                ModelVertex a = point(row, col), b = point(row, col + 1),
+                            c = point(row + 1, col + 1), d = point(row + 1, col);
                 if (fir || row > 0)
                     mesh.insert(mesh.end(), {a, b, c});
                 if (row < 7)
@@ -759,8 +805,12 @@ void Renderer::Crown(Vec3 center, Vec3 radii, Color color, bool conifer)
             }
         return mesh;
     };
-    static const std::vector<Point> broad = make(false), fir = make(true);
-    for (const auto& p : conifer ? fir : broad)
+    const auto& mesh = modelCache.Get(conifer ? "unit_fir" : "unit_crown",
+        [&]
+        {
+            return make(conifer);
+        });
+    for (const auto& p : mesh)
         vertices.push_back(
             {center + Vec3(p.position.x * radii.x, p.position.y * radii.y, p.position.z * radii.z),
                 Normalize(Vec3(p.normal.x / radii.x, p.normal.y / radii.y, p.normal.z / radii.z)),
@@ -771,6 +821,7 @@ void Renderer::Crown(Vec3 center, Vec3 radii, Color color, bool conifer)
 
 void Renderer::GrassTuft(Vec3 base, float height, Color color, float angle)
 {
+    ActorScope object(*this, "", base);
     if (!Visible(base, 1))
         return;
     for (int blade = 0; blade < 3; ++blade)
@@ -788,4 +839,170 @@ void Renderer::GrassTuft(Vec3 base, float height, Color color, float angle)
             color);
         Triangle(middle - side * width * .55f, middle + side * width * .55f, tip, color);
     }
+}
+
+bool Renderer::BeginModel(const std::string& key,
+    Vec3 position,
+    float scale,
+    float alpha,
+    float yaw)
+{
+    bool ownActor = BeginActor("model/" + key + "/" + std::to_string(position.x) + "/" +
+                                   std::to_string(position.z),
+        position);
+    const auto* mesh = modelCache.Find(key);
+    if (mesh)
+    {
+        if (preparingAssets)
+        {
+            if (preparationRefresh)
+                preparationRefresh();
+            if (ownActor)
+                EndActor();
+            return false;
+        }
+        float c = std::cos(yaw), s = std::sin(yaw);
+        auto rotate = [&](Vec3 p)
+        {
+            return Vec3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c);
+        };
+        for (auto vertex : *mesh)
+        {
+            vertex.position = position + rotate(vertex.position) * scale;
+            vertex.normal = rotate(vertex.normal);
+            vertex.color.a *= alpha;
+            vertices.push_back(vertex);
+        }
+        if (ownActor)
+            EndActor();
+        return false;
+    }
+    modelOwnsActor = ownActor;
+    modelStart = vertices.size();
+    modelKey = key;
+    modelPosition = position;
+    modelScale = scale;
+    modelAlpha = alpha;
+    modelYaw = yaw;
+    recordingModel = true;
+    return true;
+}
+
+void Renderer::EndModel()
+{
+    if (!recordingModel)
+        return;
+    std::vector<Vertex> mesh(vertices.begin() + modelStart, vertices.end());
+    vertices.resize(modelStart);
+    recordingModel = false;
+    modelCache.Store(modelKey, std::move(mesh));
+    BeginModel(modelKey, modelPosition, modelScale, modelAlpha, modelYaw);
+    if (modelOwnsActor)
+    {
+        modelOwnsActor = false;
+        EndActor();
+    }
+}
+
+void Renderer::BeginPreparation(const std::function<void()>& refresh)
+{
+    vertices.clear();
+    preparingAssets = true;
+    preparationRefresh = refresh;
+}
+
+void Renderer::EndPreparation()
+{
+    vertices.clear();
+    preparationRefresh = {};
+    preparingAssets = false;
+    currentSurface = 0;
+}
+
+ActorScope::ActorScope(Renderer& value, const std::string& name, Vec3 position, bool group)
+    : renderer(value), opened(value.BeginActor(name, position, group))
+{
+}
+
+ActorScope::~ActorScope()
+{
+    if (opened)
+        renderer.EndActor();
+}
+
+void Renderer::BeginScene(SceneGraph& graph, ActorId root)
+{
+    scene = &graph;
+    scene->Touch(root);
+    actorStack.clear();
+    actorStack.push_back({scene->Find(root) ? root : 0, vertices.size(), 0, true});
+}
+
+bool Renderer::BeginActor(const std::string& name, Vec3 position, bool group)
+{
+    if (!scene || recordingModel || actorStack.empty() || actorStack.back().id == 0)
+        return false;
+    // A model or explicit object owns its component primitives as one mesh.
+    if (name.empty() && !actorStack.back().group)
+        return false;
+    if (name.compare(0, 6, "model/") == 0 && !actorStack.back().group)
+        return false;
+    auto& parent = actorStack.back();
+    if (!hudPass)
+        scene->Record(parent.id, parent.start, vertices.size());
+    parent.start = vertices.size();
+    std::string key = name.empty() ? "part/" + std::to_string(parent.serial++) : name;
+    ActorId owner = parent.id;
+    bool transient = true;
+    if (key.compare(0, 7, "entity/") == 0)
+    {
+        auto* entities = scene->Find(scene->Root().Id(), "entities");
+        if (!entities && scene->IsDestroyed(scene->Root().Id(), "entities"))
+        {
+            actorStack.push_back({0, vertices.size(), 0, false});
+            return true;
+        }
+        if (!entities)
+            entities = &scene->Place(scene->Root().Id(), "entities", {}, false);
+        owner = entities->Id();
+        key.erase(0, 7);
+        transient = false;
+        if (auto* existing = scene->Find(owner, key))
+            if (existing->Id() == parent.id)
+                return false;
+    }
+    if (scene->IsDestroyed(owner, key))
+    {
+        actorStack.push_back({0, vertices.size(), 0, false});
+        return true;
+    }
+    Actor& actor = scene->Place(owner, key, {position, 0, 1}, transient);
+    actorStack.push_back({actor.Id(), vertices.size(), 0, group});
+    return true;
+}
+
+void Renderer::EndActor()
+{
+    if (!scene || actorStack.size() <= 1)
+        return;
+    auto capture = actorStack.back();
+    if (!hudPass)
+        scene->Record(capture.id, capture.start, vertices.size());
+    actorStack.pop_back();
+    actorStack.back().start = vertices.size();
+}
+
+void Renderer::EndScene()
+{
+    if (!scene)
+        return;
+    while (actorStack.size() > 1)
+        EndActor();
+    if (!hudPass)
+    {
+        scene->Record(actorStack.back().id, actorStack.back().start, vertices.size());
+        scene->Gather(vertices);
+    }
+    actorStack.clear();
+    scene = nullptr;
 }

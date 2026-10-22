@@ -21,6 +21,12 @@
     <Text Include="ReadMe.txt" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Actor.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="SceneGraph.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="TownLayoutData.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="Rpg.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="Workshop.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="ModelCache.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="RepairMinigame.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="Town.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="NpcBehavior.h"><Filter>헤더 파일</Filter></ClInclude>
@@ -43,8 +49,15 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Actor.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="SceneGraph.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="Rpg.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="Workshop.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="ModelCache.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="GameRpg.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="RepairMinigame.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="Town.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="TownArchitecture.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="NpcBehavior.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="Characters.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="OpenWorld.cpp"><Filter>소스 파일</Filter></ClCompile>

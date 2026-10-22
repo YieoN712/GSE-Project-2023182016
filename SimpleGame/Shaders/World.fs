@@ -5,6 +5,7 @@ in vec4 v_Color;
 in float v_Glow;
 flat in float v_Surface;
 uniform vec3 u_Target;
+uniform float u_TownBoundary;
 uniform vec4 u_Lamps[3];
 uniform vec3 u_LampColors[3];
 uniform bool u_Interior;
@@ -87,12 +88,15 @@ void main()
         float blade = sin(uv.x * 39.0 + noise(uv * 2.0) * 5.0) * sin(uv.y * 27.0);
         float filtering = 1.0 - smoothstep(.35, 1.2, length(fwidth(uv * 39.0)));
         surface = .91 + .09 * broad + .035 * fine + .022 * blade * filtering;
-        if (!u_Interior && (abs(v_Position.x) > 74.0 || abs(v_Position.z) > 74.0))
+        if (!u_Interior &&
+            (abs(v_Position.x) > u_TownBoundary || abs(v_Position.z) > u_TownBoundary))
         {
-            float north = abs(v_Position.x - sin((v_Position.z + 75.0) * .035) * 7.0);
-            float west = abs(v_Position.x + 86.0 - sin(v_Position.z * .03) * 7.0);
-            float crossing = abs(v_Position.z + 94.0 - sin(v_Position.x * .045) * 9.0);
-            float deep = abs(v_Position.z + 112.0 - sin(v_Position.x * .02) * 13.0);
+            float north =
+                abs(v_Position.x - sin((v_Position.z + u_TownBoundary + 1.0) * .035) * 7.0);
+            float west = abs(v_Position.x + u_TownBoundary + 12.0 - sin(v_Position.z * .03) * 7.0);
+            float crossing =
+                abs(v_Position.z + u_TownBoundary + 20.0 - sin(v_Position.x * .045) * 9.0);
+            float deep = abs(v_Position.z + u_TownBoundary + 38.0 - sin(v_Position.x * .02) * 13.0);
             float trail = min(min(north, west), min(crossing, deep));
             float dirt = 1.0 - smoothstep(2.15, 2.6, trail);
             surface = mix(surface, .94 + .06 * broad, dirt);
@@ -118,6 +122,12 @@ void main()
     }
     else if (v_Surface == 7.0)
         surface = 0.75 + 0.30 * noise(uv * 6.0) + 0.08 * noise(uv * 40.0);
+    else if (v_Surface == 15.0)
+    {
+        float flow = .5 + .5 * sin(v_Position.y * 19.0 + u_Time * 8.0 + v_Position.x * 4.0);
+        surface = .85 + .25 * flow;
+        albedo = mix(albedo, vec3(.8, .92, .94), flow * .35);
+    }
     else if (v_Surface == 8.0)
     {
         vec2 flow = vec2(uv.x + 0.24 * sin(uv.y * 0.12), uv.y - u_Time * 1.25);
@@ -136,6 +146,19 @@ void main()
         vec2 edge = min(fract(tiles), 1.0 - fract(tiles));
         surface = (0.72 + 0.25 * hash(floor(tiles))) * smoothstep(0.0, 0.035, min(edge.x, edge.y));
     }
+    else if (v_Surface == 16.0)
+    {
+        vec2 bricks = uv * vec2(2.4, 5.5);
+        bricks.x += mod(floor(bricks.y), 2.0) * .5;
+        vec2 edge = min(fract(bricks), 1.0 - fract(bricks));
+        vec2 aa = max(fwidth(bricks), vec2(.012));
+        float joint = smoothstep(.025, .025 + aa.x, edge.x) * smoothstep(.045, .045 + aa.y, edge.y);
+        float detail = mix(.96, .87 + .15 * hash(floor(bricks)), joint);
+        albedo = mix(vec3(.48, .45, .37), albedo, joint);
+        surface = detail;
+    }
+    else if (v_Surface == 17.0)
+        surface = 1.0;
     else if (v_Surface == 11.0)
     {
         vec2 cobble = uv * 2.3;
@@ -146,10 +169,10 @@ void main()
             (0.72 + 0.28 * hash(floor(cobble))) * mix(0.40, 1.0, smoothstep(0.015, 0.085, edge));
     }
     vec3 color = albedo * surface * mix(lighting, vec3(1.6), clamp(v_Glow, 0.0, 1.0));
-    float roughness = v_Surface == 5.0    ? 0.30
-                      : v_Surface == 8.0  ? 0.14
-                      : v_Surface == 11.0 ? 0.48
-                                          : 0.90;
+    float roughness = v_Surface == 5.0                          ? 0.30
+                      : (v_Surface == 8.0 || v_Surface == 15.0) ? 0.14
+                      : v_Surface == 11.0                       ? 0.48
+                                                                : 0.90;
     vec3 halfVector = normalize(normalize(u_Eye - v_Position) + sunDirection);
     color += vec3(0.70, 0.66, 0.53) * pow(max(dot(n, halfVector), 0.0), mix(96.0, 8.0, roughness)) *
              (1.0 - roughness) * visibility * 0.6;

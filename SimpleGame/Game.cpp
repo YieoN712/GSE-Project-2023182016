@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Game.h"
+#include "Workshop.h"
 #include "Renderer.h"
 #include "Dependencies/freeglut.h"
 #include <Windows.h>
@@ -13,25 +14,27 @@
 
 namespace
 {
-    const Vec3 LampPositions[3] = {Vec3(-8, 2.7f, -13), Vec3(9, 2.7f, -15), Vec3(0, 2.7f, 3)};
-    const Vec3 CluePosition(0, 0, -21);
-    const Vec3 BoardPosition(-5, 0, 5);
-    const Vec3 StallPositions[6] = {Vec3(14, 0, 9),
-        Vec3(18, 0, 9),
-        Vec3(14, 0, 15),
-        Vec3(18, 0, 15),
-        Vec3(-18, 0, 10),
-        Vec3(-22, 0, 10)};
-    const Vec3 BenchPositions[2] = {Vec3(-5, 0, -3), Vec3(5, 0, -3)};
+    const Vec3 LampPositions[3] = {Town::LampSite(0) + Vec3(0, 2.7f, 0),
+        Town::LampSite(1) + Vec3(0, 2.7f, 0),
+        Vec3(0, -1000, 0)};
+    const Vec3 CluePosition(-6, 0, -12);
+    const Vec3 BoardPosition(-10, 0, 10);
+    const Vec3 StallPositions[6] = {Town::Stall(0),
+        Town::Stall(1),
+        Town::Stall(2),
+        Town::Stall(3),
+        Town::Stall(4),
+        Town::Stall(5)};
+    const Vec3 BenchPositions[2] = {Vec3(-7, 0, 6), Vec3(7, 0, 6)};
     const Vec3 WorkshopExit(6.0f, 0, 2.4f);
     const Vec3 WorkshopBench(2.5f, 0, -4.0f), WorkshopStove(-5.4f, 0, -3.7f);
-    const Vec3 WorkshopBed(-5.3f, 0, -0.2f), WorkshopToolbox(-3.7f, 0, 3.3f);
+    const Vec3 WorkshopToolbox(-3.7f, 0, 3.3f);
     const Vec3 WorkshopCabinet(-1.9f, 0, -4.5f), WorkshopClient(2.0f, 0, 0.2f);
-    const Vec3 WorkshopDoor(-14, 0, 8.2f), TownArrival(-14, 0, 8.8f);
+    const Vec3 WorkshopDoor = Town::Door(Town::Landmark(0)), TownArrival = Town::Arrival();
     const Vec3 WorkshopLights[3] = {Vec3(-5.2f, 1.5f, -3.5f),
         Vec3(-1.4f, 2.6f, -4.4f),
         Vec3(3.0f, 2.8f, -4.8f)};
-    const Vec3 RiaRoute[4] = {Vec3(-9, 0, 9), Vec3(-7, 0, 5), Vec3(-3, 0, 3), Vec3(-3, 0, 1)};
+    const Vec3 RiaRoute[4] = {Vec3(-10, 0, 15), Vec3(-12, 0, 7), Vec3(-12, 0, 1), Town::RiaStop()};
     const Color Ink(0.055f, 0.085f, 0.105f, 0.94f), Paper(0.88f, 0.89f, 0.83f),
         Gold(0.92f, 0.71f, 0.39f), Teal(0.42f, 0.84f, 0.78f);
 
@@ -119,6 +122,19 @@ namespace
 Game::Game()
 {
     houses = Town::Buildings();
+    // Conservative rotated bounds put every collider in all cells it can touch.
+    for (size_t i = 0; i < houses.size(); ++i)
+    {
+        const auto& h = houses[i];
+        float radius = (h.size.x + h.size.z) * .6f + .32f;
+        for (int z = int(std::floor((h.center.z - radius) / 12));
+            z <= int(std::floor((h.center.z + radius) / 12));
+            ++z)
+            for (int x = int(std::floor((h.center.x - radius) / 12));
+                x <= int(std::floor((h.center.x + radius) / 12));
+                ++x)
+                buildingCells[{x, z}].push_back(i);
+    }
     auto add = [this](Vec3 home, Color coat, const wchar_t* name, const wchar_t* line, bool walks)
     {
         Villager v;
@@ -131,7 +147,7 @@ Game::Game()
         v.goal = home;
         villagers.push_back(v);
     };
-    add(Vec3(-3, 0, 1), Color(0.35f, 0.47f, 0.46f), L"리아", L"", false);
+    add(Town::RiaStop(), Color(0.35f, 0.47f, 0.46f), L"리아", L"", false);
     add(Vec3(-9.5f, 0, 6),
         Color(0.49f, 0.36f, 0.25f),
         L"정비소 담당자",
@@ -150,7 +166,7 @@ Game::Game()
     add(Vec3(-8, 0, -6),
         Color(0.30f, 0.38f, 0.48f),
         L"순찰 경비",
-        L"북쪽 순찰등 둘이 꺼졌어. 등은 공구로 고칠 수 있어. 리아를 아직 못 만났더라도 먼저 살펴봐도 괜찮아.",
+        L"서쪽과 동쪽 거리의 순찰등 둘이 꺼졌어. 등은 공구로 고칠 수 있어. 리아를 아직 못 만났더라도 먼저 살펴봐도 괜찮아.",
         true);
     add(Vec3(4, 0, 11),
         Color(0.55f, 0.43f, 0.30f),
@@ -185,7 +201,7 @@ Game::Game()
     for (int i = 0; i < 12; ++i)
     {
         const auto& h = houses[9 + size_t(i) % (houses.size() - 9)];
-        add(h.center + Vec3(0, 0, h.size.z * 0.5f + 1.2f),
+        add(Town::Approach(h),
             Color(0.30f + (i % 4) * 0.065f, 0.32f + (i % 3) * 0.055f, 0.27f + (i % 5) * 0.035f),
             i % 3 == 0   ? L"장보는 주민"
             : i % 3 == 1 ? L"일하러 가는 주민"
@@ -194,14 +210,10 @@ Game::Game()
             true);
     }
     add(Vec3(-24, 0, -8), Color(.29f, .35f, .43f), L"은행원", L"", false);
-    for (int i = 0; i < 12; ++i)
+    for (int i = 0; i < 36; ++i)
     {
         const auto& h = houses[houses.size() - 1 - size_t(i) % (houses.size() - 9)];
-        add(h.center + Vec3(0, 0, h.size.z * .5f + 1),
-            Color(.39f, .34f + (i % 3) * .05f, .29f),
-            L"거리 주민",
-            L"",
-            true);
+        add(Town::Approach(h), Color(.39f, .34f + (i % 3) * .05f, .29f), L"거리 주민", L"", true);
     }
     for (size_t i = 0; i < villagers.size(); ++i)
     {
@@ -215,10 +227,22 @@ Game::Game()
                  : i == 2  ? CharacterRole::Merchant
                  : i == 23 ? CharacterRole::Banker
                            : CharacterRole::Resident;
+        if (i == 1)
+            v.home = TownArrival;
+        if (i == 2)
+            v.home = Town::StallApproach(0);
+        if (i == 3)
+            v.home = Town::Approach(houses[3]);
+        if (i == 4)
+            v.home = Town::Approach(houses[6]);
+        if (i == 23)
+            v.home = Town::Approach(houses[2]);
+        v.position = v.home;
     }
 
     trees = Town::Trees(houses);
-    villagers[1].position = Vec3(-14, 0, 9);
+    InitializeScene();
+    villagers[1].position = TownArrival;
     villagers[1].inside = true;
     wchar_t folder[32768] = {};
     DWORD count = GetEnvironmentVariableW(L"LOCALAPPDATA", folder, 32768);
@@ -226,12 +250,15 @@ Game::Game()
     {
         std::wstring directory = std::wstring(folder) + L"\\GrayDawn";
         if (CreateDirectoryW(directory.c_str(), nullptr) || GetLastError() == ERROR_ALREADY_EXISTS)
-            savePath = directory + L"\\tutorial_v5.sav";
+            savePath = directory + L"\\tutorial_v10.sav";
     }
     for (size_t i = 0; i < villagers.size(); ++i)
         if (villagers[i].walks)
             BuildRoutine(villagers[i], i);
+    state.rpg.seed = Rpg::NewSeed();
     Load(false);
+    world.SetSeed(state.rpg.seed);
+    ResetCombat();
     camera = state.player + Vec3(0, 0.6f, 0);
     world.Update(state.player);
     toast = state.inWorkshop ? TutorialObjective()
@@ -246,33 +273,67 @@ bool Game::CanStand(const Vec3& p, bool workshop) const
     {
         if (std::abs(p.x) > 6.4f || p.z < -4.8f || p.z > 4.9f)
             return false;
+        if (Workshop::OnStairs(p))
+            return true;
+        if (p.y > 2.8f)
+            return !Workshop::UpperBlocked(p);
         auto blocked = [&](Vec3 center, float halfX, float halfZ)
         {
             return std::abs(p.x - center.x) < halfX + radius &&
                    std::abs(p.z - center.z) < halfZ + radius;
         };
-        if (blocked(WorkshopBench, 2.9f, 0.7f) || blocked(WorkshopBed, 1.05f, 1.6f) ||
-            blocked(WorkshopToolbox, 0.8f, 0.5f) || blocked(WorkshopCabinet, 1.55f, 0.65f) ||
-            blocked(Vec3(5.6f, 0, -1.9f), 0.55f, 0.80f))
+        if (blocked(WorkshopBench, 2.9f, 0.7f) || blocked(WorkshopToolbox, 0.8f, 0.5f) ||
+            blocked(WorkshopCabinet, 1.55f, 0.65f) || blocked(Vec3(5.6f, 0, -1.9f), 0.55f, 0.80f))
             return false;
         if (GroundDistance(p, WorkshopStove) < 0.95f)
             return false;
         return true;
     }
+    if (GroundDistance(p, Rpg::Relay()) < .9f)
+        return false;
     if (!world.CanStand(p))
         return false;
-    if (Town::WallBlocked(p))
+    if (Town::SceneryBlocked(p) || Town::WallBlocked(p))
         return false;
-    for (const auto& h : houses)
-        if (std::abs(p.x - h.center.x) < h.size.x / 2 + radius &&
-            std::abs(p.z - h.center.z) < h.size.z / 2 + radius)
+    auto blockedHouse = [&](size_t index)
+    {
+        ActorId id = houseActors[index];
+        if (!scene.IsEnabled(id))
             return false;
-    if (GroundDistance(p, Vec3()) < 1.35f)
+        auto transform = scene.GeometryTransform(id);
+        return Town::BuildingBlocked(houses[index],
+            scene.ToSource(id, p),
+            radius / transform.scale);
+    };
+    if (scene.HasTransformOverrides())
+    {
+        for (size_t i = 0; i < houses.size(); ++i)
+            if (blockedHouse(i))
+                return false;
+    }
+    else
+    {
+        auto cell = buildingCells.find({int(std::floor(p.x / 12)), int(std::floor(p.z / 12))});
+        if (cell != buildingCells.end())
+            for (size_t index : cell->second)
+                if (blockedHouse(index))
+                    return false;
+    }
+    if (GroundDistance(p, Vec3()) < 3.6f)
         return false;
-    for (const auto& t : trees)
-        if (GroundDistance(p, t) < 0.52f)
-            return false;
-    for (int i = 0; i < 3; ++i)
+    if (!scene.HasTransformOverrides())
+    {
+        for (const auto& tree : trees)
+            if (GroundDistance(p, tree) < .52f)
+                return false;
+    }
+    else
+        for (size_t i = 0; i < trees.size(); ++i)
+            if (scene.IsEnabled(treeActors[i]) &&
+                GroundDistance(scene.ToSource(treeActors[i], p), trees[i]) <
+                    .20f + radius / scene.GeometryTransform(treeActors[i]).scale)
+                return false;
+    for (int i = 0; i < 2; ++i)
         if (GroundDistance(p, LampPositions[i]) < 0.50f)
             return false;
     for (int i = 0; i < 6; ++i)
@@ -302,6 +363,12 @@ void Game::ClearInput()
 
 void Game::Update(float dt)
 {
+    scene.Update(dt);
+}
+
+void Game::UpdateSimulation(float dt)
+{
+    plannedPath = false;
     resetConfirmTime = (std::max)(0.0f, resetConfirmTime - dt);
     toastTime = (std::max)(0.0f, toastTime - dt);
     if (repairTarget >= 0 && dialogue.empty())
@@ -317,6 +384,9 @@ void Game::Update(float dt)
         return;
     }
 
+    UpdateCombat(dt);
+    if (!dialogue.empty())
+        return;
     time += dt;
     if (state.villageEntered)
         state.hour = std::fmod(state.hour + dt / 60.0f, 24.0f);
@@ -337,68 +407,6 @@ void Game::Update(float dt)
                         }),
         footsteps.end());
 
-    // Camera-relative controls: W moves toward screen-top, D toward screen-right.
-    float horizontal = float(keys['d']) - float(keys['a']),
-          vertical = float(keys['w']) - float(keys['s']);
-    Vec3 direction = Normalize(Vec3(horizontal - vertical, 0, -horizontal - vertical));
-    moving = Length(direction) > 0;
-    float speed = running ? 6.0f : 3.5f;
-    if (moving)
-    {
-        Vec3 previousPosition = state.player;
-        facing = direction;
-        Vec3 next = state.player + Vec3(direction.x * speed * dt, 0, 0);
-        if (CanStand(next, state.inWorkshop))
-            state.player = next;
-        next = state.player + Vec3(0, 0, direction.z * speed * dt);
-        if (CanStand(next, state.inWorkshop))
-            state.player = next;
-        float distance = GroundDistance(previousPosition, state.player);
-        walkCycle += distance * 5.0f;
-        if (distance < 0.0001f)
-            moving = false;
-        if (!state.inWorkshop && distance > 0)
-        {
-            footstepDistance += distance;
-            if (footstepDistance > 0.6283185f)
-            {
-                footstepDistance = 0;
-                bool soil = !Town::IsPaved(state.player);
-                for (float z : {-60.0f, -30.0f, 0.0f, 30.0f, 60.0f})
-                    if (std::abs(state.player.z - z) < 1.8f &&
-                        std::abs(state.player.x - OpenWorld::StreamX(z)) < 4.5f)
-                        soil = false;
-                if (soil && footsteps.size() < 20)
-                {
-                    float seed = float(++footstepIndex) * 2.399963f;
-                    Vec3 side(-direction.z, 0, direction.x);
-                    Vec3 origin =
-                        state.player - direction * .12f + side * (footstepIndex % 2 ? .12f : -.12f);
-                    origin.y = .07f;
-                    footsteps.push_back({origin,
-                        direction * (-.16f) +
-                            Vec3(std::sin(seed) * .09f, .10f, std::cos(seed) * .09f),
-                        .42f,
-                        seed});
-                }
-            }
-        }
-        if (state.inWorkshop && state.tutorialStage == 0)
-        {
-            walkedDistance += GroundDistance(previousPosition, state.player);
-            if (walkedDistance >= 1.2f)
-            {
-                TutorialState next = state;
-                next.tutorialStage = 1;
-                if (Commit(next))
-                {
-                    toast = TutorialObjective();
-                    toastTime = 6;
-                }
-            }
-        }
-    }
-
     if (state.inWorkshop && state.tutorialStage == 3)
     {
         clientArrivalTime += dt;
@@ -413,152 +421,6 @@ void Game::Update(float dt)
             }
         }
     }
-
-    riaMoving = false;
-    if (state.villageEntered && state.riaPhase == 1)
-    {
-        Vec3 delta = RiaRoute[state.riaWaypoint] - state.riaPosition;
-        float distance = Length(delta);
-        if (distance < 0.12f)
-        {
-            if (state.riaWaypoint < 3)
-                ++state.riaWaypoint;
-            else
-            {
-                TutorialState next = state;
-                next.riaPhase = 2;
-                next.riaWaypoint = 4;
-                next.riaPosition = RiaRoute[3];
-                Commit(next);
-            }
-        }
-        else
-        {
-            Vec3 candidate = state.riaPosition + Normalize(delta) * (std::min)(distance, dt * 2.0f);
-            if (CanStand(candidate, false))
-            {
-                state.riaPosition = candidate;
-                riaMoving = true;
-                riaStride += dt * 6;
-            }
-        }
-    }
-
-    bool plannedPath = false;
-    for (auto& v : villagers)
-    {
-        v.moving = false;
-        if (v.interactive)
-        {
-            if (&v == &villagers[0])
-            {
-                v.behavior = NpcBehavior::Evaluate(v.role,
-                    state.hour,
-                    state.introductionDone,
-                    state.riaPhase);
-                v.behaviorReady = true;
-                continue;
-            }
-            auto plan =
-                NpcBehavior::Evaluate(v.role, state.hour, state.introductionDone, state.riaPhase);
-            bool changed = !v.behaviorReady ||
-                           Length(plan.destination - v.behavior.destination) > .1f ||
-                           plan.activity != v.behavior.activity || plan.inside != v.behavior.inside;
-            if (changed)
-            {
-                v.behavior = plan;
-                v.behaviorReady = true;
-                v.path.clear();
-                v.pathStop = 0;
-                v.pause = 0;
-            }
-            float remaining = GroundDistance(v.position, plan.destination);
-            v.inside = plan.inside && remaining < .4f;
-            if (remaining < .35f && plan.activity != NpcBehavior::Activity::Patrol)
-                continue;
-            if (v.pause > 0)
-            {
-                v.pause -= dt;
-                continue;
-            }
-            if (v.pathStop >= v.path.size())
-            {
-                if (plannedPath)
-                    continue;
-                plannedPath = true;
-                v.pathStop = 0;
-                Vec3 goal = plan.destination;
-                if (remaining < .35f && plan.activity == NpcBehavior::Activity::Patrol)
-                {
-                    ++v.routineStop;
-                    goal = std::abs(goal.z) > 60 ? goal + Vec3(v.routineStop % 2 ? 8.0f : 0, 0, 0)
-                                                 : goal + Vec3(0, 0, v.routineStop % 2 ? 8.0f : 0);
-                }
-                if (!FindPath(v.position, goal, v.path))
-                    v.pause = 5;
-            }
-            if (v.pathStop < v.path.size())
-            {
-                Vec3 delta = v.path[v.pathStop] - v.position;
-                float distance = Length(delta);
-                if (distance < .08f)
-                    ++v.pathStop;
-                else
-                {
-                    Vec3 direction = Normalize(delta),
-                         p = v.position + direction * (std::min)(distance, dt * 1.6f);
-                    if (CanStand(p, false) && GroundDistance(p, state.player) > .65f)
-                    {
-                        v.position = p;
-                        v.direction = direction;
-                        v.moving = true;
-                        v.stride += dt * 4.8f;
-                    }
-                }
-            }
-            continue;
-        }
-        if (state.inWorkshop || !v.walks)
-            continue;
-        if (v.pause > 0)
-        {
-            v.pause -= dt;
-            continue;
-        }
-        if (v.pathStop >= v.path.size())
-        {
-            if (plannedPath)
-                continue;
-            plannedPath = true;
-            v.activity = (v.activity + 1) % 4;
-            v.pause = 3.0f + float((&v - &villagers[0]) % 4) * 1.5f;
-            v.routineStop = (v.routineStop + 1) % v.routine.size();
-            v.goal = v.routine[v.routineStop];
-            v.pathStop = 0;
-            if (!FindPath(v.position, v.goal, v.path))
-                v.pause = 8;
-            continue;
-        }
-        Vec3 delta = v.path[v.pathStop] - v.position;
-        float distance = Length(delta);
-        if (distance < 0.08f)
-        {
-            ++v.pathStop;
-            continue;
-        }
-        Vec3 direction = Normalize(delta),
-             p = v.position + direction * (std::min)(distance, dt * (0.60f + v.phase * 0.005f));
-        if (CanStand(p, false) && GroundDistance(p, state.player) > 0.65f)
-        {
-            v.position = p;
-            v.direction = direction;
-            v.moving = true;
-            v.stride += dt * 2.8f;
-        }
-    }
-
-    Vec3 desired = state.player + Vec3(0, 0.6f, 0);
-    camera = camera + (desired - camera) * (1 - std::exp(-7 * dt));
 }
 
 void Game::KeyDown(unsigned char raw)
@@ -617,6 +479,13 @@ void Game::KeyDown(unsigned char raw)
             journal = !journal;
         ClearInput();
         return;
+    }
+    if (dialogue.empty() && !paused && !journal)
+    {
+        if (key == 'j')
+            Attack();
+        if (key == '1' || key == '2')
+            UseItem(key - '1');
     }
     if (key == 'e' || key == '\r')
     {
@@ -701,9 +570,9 @@ std::wstring Game::TutorialObjective() const
     switch (state.tutorialStage)
     {
     case 0:
-        return L"WASD로 침대 앞의 중앙 공간을 걸어 보세요.";
+        return L"WASD로 2층 생활 공간을 걸어 보세요. 왼쪽 뒤편 계단은 1층 정비 구역으로 이어집니다.";
     case 1:
-        return L"침대 앞 공구함 가까이에서 E로 공구를 챙기세요.";
+        return L"왼쪽 뒤편 계단으로 내려가 1층 앞쪽 공구함에서 E로 공구를 챙기세요.";
     case 2:
         return L"창 아래 작업대에서 E로 작은 장치의 접점을 맞추세요.";
     case 3:
@@ -719,6 +588,15 @@ std::wstring Game::TutorialObjective() const
 
 Vec3 Game::InteractionPosition(int id) const
 {
+    if (id == 400 || id == 401)
+        return Rpg::Record(id - 400);
+    if (id == 402)
+        return Rpg::Relay();
+    if (id >= 500 && id < 508)
+    {
+        auto drop = state.rpg.drops.find(id - 500);
+        return drop != state.rpg.drops.end() ? drop->second : Rpg::EnemySpawn(id - 500);
+    }
     if (id == 0 && state.villageEntered)
         return state.riaPosition;
     if (id == 106)
@@ -729,9 +607,9 @@ Vec3 Game::InteractionPosition(int id) const
         return center;
     }
     if (id == 300)
-        return Vec3(14, 0, 11);
+        return Town::StallApproach(0);
     if (id == 301)
-        return Vec3(-22, 0, 12);
+        return Town::StallApproach(5);
     if (id == 201)
         return WorkshopBench;
     if (id == 202)
@@ -743,22 +621,31 @@ Vec3 Game::InteractionPosition(int id) const
     if (id == 205)
         return ClientPosition();
     if (id == 206)
-        return WorkshopBed;
+        return Workshop::Bed();
     if (id == 105)
         return WorkshopDoor;
     if (id >= 0 && id < static_cast<int>(villagers.size()))
         return villagers[id].position;
     if (id == 100 || id == 101)
-        return LampPositions[id - 100];
+    {
+        // The interaction is at the post's base, not the elevated light source.
+        return Town::LampSite(id - 100);
+    }
     if (id == 102)
         return CluePosition;
     if (id == 103)
         return BoardPosition;
-    return Vec3(0, 0, -69);
+    return Vec3(0, 0, -(Town::Wall - 5));
 }
 
 std::wstring Game::InteractionName(int id) const
 {
+    if (id == 400 || id == 401)
+        return L"숲길 기록 · 조사";
+    if (id == 402)
+        return state.rpg.relayFixed ? L"복구된 중계 장치" : L"중계 장치 · 수리";
+    if (id >= 500 && id < 508)
+        return L"전리품 · 획득";
     if (id == 300)
         return ShopOpen(0) ? L"식료품 노점 · 구매" : L"식료품 노점 · 영업 안내";
     if (id == 301)
@@ -798,7 +685,16 @@ int Game::NearestInteraction() const
     float distance = 2.15f;
     auto consider = [&](int id)
     {
-        float d = GroundDistance(state.player, InteractionPosition(id));
+        if ((id >= 0 && id < static_cast<int>(villagers.size())) || id == 205)
+        {
+            auto* actor = scene.Find(entityScene, "npc_" + std::to_string(id == 205 ? 0 : id));
+            if (!actor || !scene.IsEnabled(actor->Id()))
+                return;
+        }
+        Vec3 target = InteractionPosition(id);
+        if (std::abs(target.y - state.player.y) > 1.2f)
+            return;
+        float d = GroundDistance(state.player, target);
         if (d < distance)
         {
             distance = d;
@@ -823,6 +719,11 @@ int Game::NearestInteraction() const
                 consider(i);
         for (int i = 100; i <= 105; ++i)
             consider(i);
+        for (int id = 400; id <= 402; ++id)
+            consider(id);
+        for (int id : state.rpg.defeated)
+            if (!state.rpg.collected.count(id))
+                consider(500 + id);
         consider(300);
         consider(301);
         std::pair<int, int> key;
@@ -874,6 +775,8 @@ void Game::Interact()
     int id = NearestInteraction();
     if (id < 0)
         return;
+    if (InteractRpg(id))
+        return;
     TutorialState next = state;
     if (id == 300 || id == 301)
     {
@@ -884,7 +787,7 @@ void Game::Interact()
     {
         if (state.tutorialStage < 2)
             Say(L"창 아래 작업대",
-                L"작은 조절기의 접점이 느슨하다. 침대 앞 공구함에서 공구를 챙겨 와야 손볼 수 있겠다.");
+                L"작은 조절기의 접점이 느슨하다. 앞쪽 공구함에서 공구를 챙겨 와야 손볼 수 있겠다.");
         else if (state.tutorialStage == 2)
         {
             StartRepair(201);
@@ -918,7 +821,7 @@ void Game::Interact()
             Say(L"리아",
                 L"좋은 아침이에요. 아직 작업 중이었군요. 마을에서 순찰등을 맡기는 사람들에게 여쭤 보니 이곳으로 가 보라고 하더라고요.");
             dialoguePages = {dialogue,
-                L"밤새 숲 가장자리의 등 둘이 꺼졌어요. 그리고 북쪽 폐종대에서 울리지 않아야 할 종소리가 들렸어요. 방금 이 작은 장치도 같은 박자로 떨리지 않았나요?\n\n지금은 퍼지는 기색이 없으니 서두르지 않아도 돼요.",
+                L"밤새 서쪽과 동쪽 거리의 순찰등 둘이 꺼졌어요. 그리고 북쪽 폐종대에서 울리지 않아야 할 종소리가 들렸어요. 방금 이 작은 장치도 같은 박자로 떨리지 않았나요?\n\n지금은 퍼지는 기색이 없으니 서두르지 않아도 돼요.",
                 L"등의 조절기를 확인하고, 폐종대에는 어떤 흔적이 남았는지 봐 주실래요? 방금 익힌 공구라면 수리할 수 있을 거예요.\n\n저는 광장에서 주민들을 살피고 있을게요. 어느 길부터 가든 괜찮아요. 돌아오면 제게 직접 이야기해 주세요."};
             acceptQuestAfterDialogue = true;
         }
@@ -927,8 +830,12 @@ void Game::Interact()
                 L"저는 광장으로 갈게요. 마을의 다른 일들도 둘러보고 오세요. 순찰등과 북쪽 흔적을 다 살피면 제게 알려 주세요.");
     }
     else if (id == 206)
-        Say(L"침대와 생활 공간",
-            L"낡은 담요와 접어 둔 옷, 침대 옆의 책과 등불. 이곳은 일하는 곳인 동시에 돌아와 쉴 수 있는 집이다.");
+    {
+        next.rpg.health = Rpg::Stats(next.rpg.experience).maxHealth;
+        if (Commit(next))
+            Say(L"2층 생활 공간",
+                L"잠시 쉬며 체력을 모두 회복했다. 아래층 정비 구역으로는 계단을 이용하자.");
+    }
     else if (id == 203)
     {
         if (!state.introductionDone)
@@ -1000,7 +907,7 @@ void Game::Interact()
     }
     else if (id == 103)
         Say(L"마을 안내판",
-            L"에른하임 · 중앙 시청 / 상점가 / 시장 / 은행 / 성문\n\nWASD 이동 · 왼쪽 SHIFT 누른 채 달리기 · E 대화/조사\nTAB 기록 · 휠 확대/축소 · F5 저장 · F9 불러오기\n\n첫 목적지는 자유다. 리아는 광장 서쪽, 순찰등은 숲의 서쪽과 동쪽, 공명 흔적은 시청 앞 폐종대에 있다. 성문 네 곳은 모두 열려 있다.");
+            L"에른하임 · 중앙 시청 / 상점가 / 시장 / 은행 / 성문\n\nWASD 이동 · 왼쪽 SHIFT 누른 채 달리기 · E 대화/조사\nTAB 기록 · 휠 확대/축소 · F5 저장 · F9 불러오기\n\n첫 목적지는 자유다. 리아는 분수 광장 서쪽, 순찰등은 중심가의 서쪽과 동쪽, 공명 흔적은 광장 북쪽 폐종대에 있다. 성문 네 곳은 모두 열려 있다.");
     else if (id == 104)
         Say(L"북쪽 숲길 표지",
             L"북문 너머 숲길은 서쪽 샛길과 깊은 숲으로 이어진다. 길을 벗어나 나무 사이를 살펴봐도 좋다.\n\n돌이 둥글게 놓인 빈터는 쉬어 갈 만한 곳이다. 발견하면 위치를 기록해 두자.");
@@ -1048,7 +955,7 @@ bool Game::Store(const TutorialState& candidate)
         return false;
     std::ostringstream data;
     data.imbue(std::locale::classic());
-    data << "GRAY_DAWN_TUTORIAL 5\n"
+    data << "GRAY_DAWN_TUTORIAL 10\n"
          << std::setprecision(9) << candidate.player.x << ' ' << candidate.player.z << '\n'
          << candidate.inWorkshop << ' ' << candidate.introductionDone << ' '
          << candidate.tutorialStage << ' ' << candidate.villageEntered << '\n'
@@ -1061,6 +968,17 @@ bool Game::Store(const TutorialState& candidate)
         data << key.first << ' ' << key.second << '\n';
     data << candidate.hour << ' ' << candidate.coins << ' ' << candidate.bread << ' '
          << candidate.herbs << '\n';
+    const auto& g = candidate.rpg;
+    data << candidate.player.y << ' ' << g.seed << ' ' << g.experience << ' ' << g.health << ' '
+         << g.parts << ' ' << g.chapterAccepted << ' ' << g.relayFixed << ' ' << g.chapterReported
+         << ' ' << g.records << '\n';
+    data << g.defeated.size();
+    for (int id : g.defeated)
+        data << ' ' << id << ' ' << g.drops.at(id).x << ' ' << g.drops.at(id).z;
+    data << '\n' << g.collected.size();
+    for (int id : g.collected)
+        data << ' ' << id;
+    data << '\n';
     std::string bytes = data.str();
     std::wstring temporary = savePath + L".tmp";
     HANDLE file = CreateFileW(temporary.c_str(),
@@ -1096,6 +1014,7 @@ bool Game::Commit(const TutorialState& candidate)
             L"진행 상태를 저장하지 못해 이번 행동을 확정하지 않았습니다. 로컬 저장 폴더의 쓰기 권한과 디스크 공간을 확인하고 다시 시도하세요.");
         return false;
     }
+    int previousLevel = Rpg::Stats(state.rpg.experience).level;
     bool changedScene = state.inWorkshop != candidate.inWorkshop;
     state = candidate;
     if (changedScene)
@@ -1103,7 +1022,10 @@ bool Game::Commit(const TutorialState& candidate)
         camera = state.player + Vec3(0, 0.6f, 0);
         ClearInput();
     }
-    toast = L"발견과 월드 상태를 저장했습니다.";
+    toast = Rpg::Stats(state.rpg.experience).level > previousLevel
+                ? L"레벨 상승! Lv." + std::to_wstring(Rpg::Stats(state.rpg.experience).level) +
+                      L" · 최대 체력/공격/방어 증가"
+                : L"발견과 월드 상태를 저장했습니다.";
     toastTime = 3;
     return true;
 }
@@ -1120,12 +1042,14 @@ bool Game::Load(bool announce)
     if (savePath.empty())
         return false;
     std::ifstream file;
-    for (int format : {5, 4, 3})
+    for (int format : {10, 9, 8, 7, 6, 5, 4, 3})
     {
         std::wstring path = savePath;
-        size_t at = path.find(L"tutorial_v5.sav");
+        size_t at = path.find(L"tutorial_v10.sav");
         if (at != std::wstring::npos)
-            path.replace(at, 15, L"tutorial_v" + std::to_wstring(format) + L".sav");
+            path.replace(at,
+                std::wstring(L"tutorial_v10.sav").size(),
+                L"tutorial_v" + std::to_wstring(format) + L".sav");
         DWORD attributes = GetFileAttributesW(path.c_str());
         if (attributes == INVALID_FILE_ATTRIBUTES)
         {
@@ -1151,7 +1075,7 @@ bool Game::Load(bool announce)
         static_cast<bool>(file >> magic >> version >> candidate.player.x >> candidate.player.z >>
                           inside >> introduction >> candidate.tutorialStage >> visited >>
                           accepted >> completed >> a >> b >> clue);
-    okay = okay && magic == "GRAY_DAWN_TUTORIAL" && (version == 3 || version == 4 || version == 5);
+    okay = okay && magic == "GRAY_DAWN_TUTORIAL" && (version >= 3 && version <= 10);
     if (okay && version >= 4)
     {
         int count = 0;
@@ -1174,7 +1098,7 @@ bool Game::Load(bool announce)
         candidate.riaWaypoint = 4;
         candidate.riaPosition = RiaRoute[3];
     }
-    if (okay && version == 5)
+    if (okay && version >= 5)
     {
         okay = static_cast<bool>(
             file >> candidate.hour >> candidate.coins >> candidate.bread >> candidate.herbs);
@@ -1183,7 +1107,40 @@ bool Game::Load(bool announce)
                candidate.bread >= 0 && candidate.bread <= 9999 && candidate.herbs >= 0 &&
                candidate.herbs <= 9999;
     }
+    if (okay && version >= 6)
+    {
+        auto& g = candidate.rpg;
+        int acceptedChapter = 0, fixed = 0, reported = 0;
+        okay = bool(file >> candidate.player.y >> g.seed >> g.experience >> g.health >> g.parts >>
+                    acceptedChapter >> fixed >> reported >> g.records);
+        okay = okay && acceptedChapter >= 0 && acceptedChapter <= 1 && fixed >= 0 && fixed <= 1 &&
+               reported >= 0 && reported <= 1;
+        g.chapterAccepted = acceptedChapter != 0;
+        g.relayFixed = fixed != 0;
+        g.chapterReported = reported != 0;
+        for (auto* ids : {&g.defeated, &g.collected})
+        {
+            int count = 0;
+            okay = okay && bool(file >> count) && count >= 0 && count <= 8;
+            for (int i = 0; okay && i < count; ++i)
+            {
+                int id;
+                okay = bool(file >> id) && ids->insert(id).second;
+                if (okay && ids == &g.defeated)
+                {
+                    Vec3 drop;
+                    okay = bool(file >> drop.x >> drop.z);
+                    g.drops[id] = drop;
+                }
+            }
+        }
+    }
+    if (version < 6)
+        candidate.player.y = 0;
     okay = okay && !(file >> extra);
+    unsigned int previousSeed = state.rpg.seed;
+    if (okay)
+        world.SetSeed(candidate.rpg.seed);
     okay = okay && (accepted == 0 || accepted == 1) && (completed == 0 || completed == 1) &&
            (a == 0 || a == 1) && (b == 0 || b == 1) && (clue == 0 || clue == 1) &&
            (inside == 0 || inside == 1) && (introduction == 0 || introduction == 1) &&
@@ -1192,6 +1149,21 @@ bool Game::Load(bool announce)
     candidate.inWorkshop = inside != 0;
     candidate.introductionDone = introduction != 0;
     candidate.villageEntered = visited != 0;
+    if (okay && version < 8)
+    {
+        candidate.riaPosition = candidate.riaPhase == 2 ? Town::RiaStop() : TownArrival;
+        if (candidate.riaPhase == 1)
+            candidate.riaWaypoint = 0;
+        if (version == 6)
+        {
+            for (auto& drop : candidate.rpg.drops)
+                drop.second.z -= Town::Wall - 74;
+            if (!candidate.inWorkshop && candidate.player.z < -78 &&
+                std::abs(candidate.player.x) < 30)
+                candidate.player.z -= Town::Wall - 74;
+        }
+    }
+    okay = okay && Rpg::Valid(candidate.rpg);
     okay = okay && candidate.riaPhase >= 0 && candidate.riaPhase <= 2 &&
            (candidate.riaPhase == 0 ? !candidate.villageEntered : candidate.villageEntered) &&
            (candidate.riaPhase == 1      ? candidate.riaWaypoint >= 0 && candidate.riaWaypoint < 4
@@ -1204,11 +1176,30 @@ bool Game::Load(bool announce)
     candidate.lamps[0] = a != 0;
     candidate.lamps[1] = b != 0;
     candidate.clue = clue != 0;
-    if (!candidate.inWorkshop && std::isfinite(candidate.player.x) &&
-        std::isfinite(candidate.player.z) && std::abs(candidate.player.x) <= 76 &&
-        std::abs(candidate.player.z) <= 76 && !CanStand(candidate.player, false))
-        candidate.player = TownArrival;
-    okay = okay && std::isfinite(candidate.player.x) && std::isfinite(candidate.player.z) &&
+    if (okay && version < 10 && !candidate.inWorkshop && std::isfinite(candidate.player.x) &&
+        std::isfinite(candidate.player.z) && !CanStand(candidate.player, false))
+    {
+        Vec3 old = candidate.player;
+        bool found = false;
+        for (int radius = 1; radius <= 24 && !found; ++radius)
+            for (int step = 0; step < 32 && !found; ++step)
+            {
+                float angle = step * .19634954f;
+                Vec3 p = old + Vec3(std::cos(angle) * radius, 0, std::sin(angle) * radius);
+                if (CanStand(p, false))
+                {
+                    candidate.player = p;
+                    found = true;
+                }
+            }
+        if (!found)
+            candidate.player = TownArrival;
+    }
+    okay = okay && std::isfinite(candidate.player.y) &&
+           (candidate.inWorkshop ? std::abs(candidate.player.y - Workshop::Height(candidate.player,
+                                                                     candidate.player.y)) < .05f
+                                 : candidate.player.y == 0) &&
+           std::isfinite(candidate.player.x) && std::isfinite(candidate.player.z) &&
            CanStand(candidate.player, candidate.inWorkshop);
     okay = okay && (candidate.introductionDone == candidate.accepted) &&
            (candidate.introductionDone == (candidate.tutorialStage == 5)) &&
@@ -1217,10 +1208,12 @@ bool Game::Load(bool announce)
            (candidate.inWorkshop || candidate.villageEntered) &&
            (candidate.introductionDone ||
                (!candidate.lamps[0] && !candidate.lamps[1] && !candidate.clue));
-    okay = okay && (!candidate.completed || (candidate.accepted && Ready(candidate)));
+    okay = okay && (!candidate.completed || (candidate.accepted && Ready(candidate))) &&
+           (!candidate.rpg.chapterAccepted || candidate.completed);
     if (okay)
     {
         state = candidate;
+        ResetCombat();
         camera = state.player + Vec3(0, 0.6f, 0);
         ClearInput();
         walkedDistance = 0;
@@ -1232,6 +1225,8 @@ bool Game::Load(bool announce)
         for (auto& v : villagers)
             v.behaviorReady = false;
     }
+    if (!okay)
+        world.SetSeed(previousSeed);
     if (announce)
     {
         toast = okay ? L"저장한 위치와 월드 상태를 복원했습니다."
@@ -1243,21 +1238,34 @@ bool Game::Load(bool announce)
 
 void Game::Draw(Renderer& r)
 {
+    scene.BeginFrame();
     r.SetTime(time);
-    bool lit[3] = {state.lamps[0], state.lamps[1], true};
+    r.SetTownBoundary(Town::Wall);
+    bool lit[3] = {state.lamps[0], state.lamps[1], false};
     if (state.inWorkshop)
     {
         bool workshopLit[3] = {true, true, true};
         Color colors[3] = {Color(1.6f, 0.85f, 0.32f),
             Color(1.3f, 0.82f, 0.36f),
             Color(0.64f, 0.82f, 1.2f)};
-        r.BeginWorld(Vec3(0, 0.85f, 0.1f), zoom * 0.78f, WorkshopLights, workshopLit, colors, true);
+        r.BeginWorld(Vec3(0, state.player.y + 0.85f, 0.1f),
+            zoom * 0.78f,
+            WorkshopLights,
+            workshopLit,
+            colors,
+            true);
+        r.BeginScene(scene, indoorScene);
         DrawWorkshop(r);
     }
     else
     {
         r.BeginWorld(camera, zoom, LampPositions, lit);
+        r.BeginScene(scene, outdoorScene);
         DrawWorld(r);
+        {
+            ActorScope actors(r, "rpg", {}, true);
+            DrawRpg(r);
+        }
     }
     if (repairTarget >= 0)
     {
@@ -1273,10 +1281,15 @@ void Game::Draw(Renderer& r)
                 .025f,
                 Color(.58f, .54f, .40f));
     }
+    r.EndScene();
     r.EndWorld();
     r.BeginHud();
+    r.BeginScene(scene, hudScene);
     DrawHud(r);
+    DrawRpgHud(r);
+    r.EndScene();
     r.EndHud();
+    scene.EndFrame();
 }
 
 void Game::DrawWorkshop(Renderer& r)
@@ -1308,258 +1321,322 @@ void Game::DrawWorkshop(Renderer& r)
         }
     };
 
-    // Staggered stone flags, dark mortar and a worn woven runner.
-    box(Vec3(0, -0.23f, 0), Vec3(14.4f, 0.46f, 11.4f), Color(0.23f, 0.22f, 0.20f), Surface::Stone);
-    for (int row = 0; row < 10; ++row)
-        for (int col = 0; col < 10; ++col)
+    auto fixture = [&](const std::string& name, Vec3 pivot, auto&& draw)
+    {
+        ActorScope actor(r, name, pivot);
+        if (r.BeginModel("workshop_part_" + name, Vec3()))
         {
-            float x = -6.2f + col * 1.36f + (row % 2) * 0.32f, z = -4.8f + row * 1.07f;
-            float shade = 0.035f * std::sin(float(row * 17 + col * 31));
-            if (x > 6.6f)
-                continue;
-            box(Vec3(x, 0.012f, z),
-                Vec3(1.29f, 0.035f, 1.0f),
-                Color(0.43f + shade, 0.41f + shade, 0.36f + shade),
-                Surface::Stone);
+            draw();
+            r.EndModel();
         }
-    box(Vec3(-0.1f, 0.043f, 0.2f),
-        Vec3(3.8f, 0.018f, 2.7f),
-        Color(0.29f, 0.25f, 0.21f),
-        Surface::Cloth);
-    for (int side = -1; side <= 1; side += 2)
+    };
+
     {
-        box(Vec3(-0.1f + side * 1.73f, 0.056f, 0.2f),
-            Vec3(0.07f, 0.015f, 2.5f),
-            Color(0.48f, 0.40f, 0.27f),
-            Surface::Cloth);
-        box(Vec3(-0.1f, 0.056f, 0.2f + side * 1.18f),
-            Vec3(3.5f, 0.015f, 0.07f),
-            Color(0.48f, 0.40f, 0.27f),
-            Surface::Cloth);
+        ActorScope room(r, "ground_floor", {}, true);
+        fixture("floor",
+            Vec3(),
+            [&]
+            {
+                // Staggered stone flags, dark mortar and a worn woven runner.
+                box(Vec3(0, -0.23f, 0),
+                    Vec3(14.4f, 0.46f, 11.4f),
+                    Color(0.23f, 0.22f, 0.20f),
+                    Surface::Stone);
+                for (int row = 0; row < 10; ++row)
+                    for (int col = 0; col < 10; ++col)
+                    {
+                        float x = -6.2f + col * 1.36f + (row % 2) * 0.32f, z = -4.8f + row * 1.07f;
+                        float shade = 0.035f * std::sin(float(row * 17 + col * 31));
+                        if (x > 6.6f)
+                            continue;
+                        box(Vec3(x, 0.012f, z),
+                            Vec3(1.29f, 0.035f, 1.0f),
+                            Color(0.43f + shade, 0.41f + shade, 0.36f + shade),
+                            Surface::Stone);
+                    }
+                box(Vec3(-0.1f, 0.043f, 0.2f),
+                    Vec3(3.8f, 0.018f, 2.7f),
+                    Color(0.29f, 0.25f, 0.21f),
+                    Surface::Cloth);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    box(Vec3(-0.1f + side * 1.73f, 0.056f, 0.2f),
+                        Vec3(0.07f, 0.015f, 2.5f),
+                        Color(0.48f, 0.40f, 0.27f),
+                        Surface::Cloth);
+                    box(Vec3(-0.1f, 0.056f, 0.2f + side * 1.18f),
+                        Vec3(3.5f, 0.015f, 0.07f),
+                        Color(0.48f, 0.40f, 0.27f),
+                        Surface::Cloth);
+                }
+            });
+        fixture("walls",
+            Vec3(),
+            [&]
+            {
+                // Two rear walls; actual opening for the large window over the workbench.
+                box(Vec3(-7, 2.1f, 0), Vec3(0.28f, 4.2f, 11), plaster, Surface::Plaster);
+                box(Vec3(-3.6f, 2.1f, -5.5f), Vec3(6.8f, 4.2f, 0.30f), plaster, Surface::Plaster);
+                box(Vec3(6.35f, 2.1f, -5.5f), Vec3(1.3f, 4.2f, 0.30f), plaster, Surface::Plaster);
+                box(Vec3(2.7f, 0.75f, -5.5f), Vec3(5.8f, 1.5f, 0.30f), stone, Surface::Stone);
+                box(Vec3(2.7f, 4.12f, -5.5f), Vec3(5.8f, 0.36f, 0.30f), plaster, Surface::Plaster);
+                box(Vec3(0, 0.28f, 5.5f), Vec3(14, 0.56f, 0.26f), stone, Surface::Stone);
+                box(Vec3(7, 0.45f, -2.2f), Vec3(0.28f, 0.9f, 6.6f), stone, Surface::Stone);
+                box(Vec3(7, 0.45f, 4.6f), Vec3(0.28f, 0.9f, 1.8f), stone, Surface::Stone);
+                for (int row = 0; row < 5; ++row)
+                    for (int col = 0; col < 5; ++col)
+                    {
+                        float x = -6.4f + col * 1.18f + (row % 2) * 0.28f;
+                        if (col == 2 && row > 1)
+                            continue; // Broken plaster exposing a few masonry courses.
+                        box(Vec3(x, 0.34f + row * 0.54f, -5.31f),
+                            Vec3(1.07f, 0.47f, 0.06f),
+                            stone,
+                            Surface::Stone);
+                    }
+                for (float x : {-6.8f, -3.5f, -0.35f, 5.75f, 6.85f})
+                    box(Vec3(x, 2.15f, -5.24f), Vec3(0.22f, 4.3f, 0.24f), darkWood, Surface::Wood);
+                for (float z : {-5.25f, -1.5f, 2.9f, 5.2f})
+                    box(Vec3(-6.78f, 2.15f, z), Vec3(0.24f, 4.3f, 0.22f), darkWood, Surface::Wood);
+                box(Vec3(0, 4.16f, -5.18f), Vec3(14, 0.30f, 0.32f), darkWood, Surface::Wood);
+                box(Vec3(-6.70f, 4.16f, 0), Vec3(0.32f, 0.30f, 11), darkWood, Surface::Wood);
+                r.SetSurface(Surface::Wood);
+                r.Cylinder(Vec3(-3.5f, 3.0f, -5.05f), Vec3(-2.2f, 4.05f, -5.05f), 0.09f, darkWood);
+            });
+        fixture("window",
+            Vec3(2.7f, 0, -5.5f),
+            [&]
+            {
+                // Cool village silhouette through the window, contained inside the timber frame.
+                box(Vec3(2.7f, 2.77f, -5.46f),
+                    Vec3(5.75f, 2.40f, 0.05f),
+                    Color(0.34f, 0.43f, 0.56f),
+                    Surface::Plain);
+                for (int i = 0; i < 13; ++i)
+                {
+                    float x = 0.03f + i * 0.43f,
+                          h = 0.33f + 0.24f * (1 + std::sin(float(i) * 4.7f));
+                    Color distant(0.22f + 0.012f * i, 0.28f + 0.009f * i, 0.36f + 0.007f * i);
+                    box(Vec3(x, 1.65f + h / 2, -5.39f),
+                        Vec3(0.42f, h, 0.025f),
+                        distant,
+                        Surface::Plain);
+                    r.Roof(Vec3(x, 1.65f + h, -5.39f), 0.49f, 0.03f, 0.21f, distant);
+                }
+                box(Vec3(4.7f, 2.55f, -5.38f),
+                    Vec3(0.25f, 1.65f, 0.04f),
+                    Color(0.24f, 0.30f, 0.39f),
+                    Surface::Plain);
+                r.Roof(Vec3(4.7f, 3.38f, -5.38f), 0.45f, 0.03f, 0.53f, Color(0.23f, 0.28f, 0.36f));
+                for (float x : {-0.18f, 1.75f, 3.67f, 5.6f})
+                    box(Vec3(x, 2.78f, -5.13f), Vec3(0.11f, 2.50f, 0.18f), darkWood, Surface::Wood);
+                for (float y : {1.53f, 2.55f, 4.0f})
+                    box(Vec3(2.7f, y, -5.13f), Vec3(5.95f, 0.12f, 0.18f), darkWood, Surface::Wood);
+            });
+        fixture("stairs",
+            Vec3(-5.65f, 0, 0),
+            [&]
+            {
+                Workshop::DrawStairs(r);
+            });
+        fixture("stove",
+            WorkshopStove,
+            [&]
+            {
+                // Stove, kettle and a tall iron chimney, rather than a large magical reactor.
+                box(WorkshopStove + Vec3(0, 0.63f, 0),
+                    Vec3(1.12f, 1.16f, 1.0f),
+                    iron,
+                    Surface::Metal);
+                box(WorkshopStove + Vec3(0, 0.65f, 0.53f),
+                    Vec3(0.72f, 0.65f, 0.08f),
+                    Color(0.35f, 0.21f, 0.10f),
+                    Surface::Metal);
+                r.SetSurface(Surface::Plain);
+                r.Box(WorkshopStove + Vec3(0, 0.65f, 0.59f),
+                    Vec3(0.47f, 0.40f, 0.025f),
+                    Color(1, 0.39f, 0.08f),
+                    0.95f);
+                r.SetSurface(Surface::Metal);
+                for (int i = -1; i <= 1; ++i)
+                    r.Cylinder(WorkshopStove + Vec3(i * 0.17f, 0.43f, 0.62f),
+                        WorkshopStove + Vec3(i * 0.17f, 0.89f, 0.62f),
+                        0.025f,
+                        iron);
+                r.Cylinder(WorkshopStove + Vec3(-0.22f, 1.2f, -0.2f),
+                    WorkshopStove + Vec3(-0.22f, 4.65f, -0.2f),
+                    0.17f,
+                    iron);
+                r.Ellipsoid(WorkshopStove + Vec3(0.22f, 1.40f, 0.10f),
+                    Vec3(0.26f, 0.22f, 0.23f),
+                    Color(0.28f, 0.25f, 0.19f));
+                r.Torus(WorkshopStove + Vec3(0.22f, 1.64f, 0.10f),
+                    Vec3(0, 0, 1),
+                    0.17f,
+                    0.025f,
+                    iron);
+                for (int i = 0; i < 5; ++i)
+                {
+                    r.SetSurface(Surface::Wood);
+                    r.Cylinder(Vec3(-6.05f, 0.17f + (i / 3) * 0.18f, -4.45f + (i % 3) * 0.18f),
+                        Vec3(-5.55f, 0.17f + (i / 3) * 0.18f, -4.45f + (i % 3) * 0.18f),
+                        0.085f,
+                        wood);
+                }
+            });
+        fixture("cabinet",
+            WorkshopCabinet,
+            [&]
+            {
+                // Cabinet of small drawers, books and salvaged mechanical parts along the back.
+                box(WorkshopCabinet + Vec3(0, 1.15f, 0),
+                    Vec3(3.1f, 2.3f, 1.3f),
+                    wood,
+                    Surface::Wood);
+                for (int row = 0; row < 5; ++row)
+                    for (int col = 0; col < 3; ++col)
+                    {
+                        Vec3 p = WorkshopCabinet + Vec3(-1.0f + col, 0.28f + row * 0.43f, 0.69f);
+                        box(p,
+                            Vec3(0.91f, 0.36f, 0.06f),
+                            Color(0.37f, 0.29f, 0.20f),
+                            Surface::Wood);
+                        r.SetSurface(Surface::Metal);
+                        r.Cylinder(p + Vec3(-0.12f, 0, 0.05f),
+                            p + Vec3(0.12f, 0, 0.05f),
+                            0.025f,
+                            brass);
+                    }
+                lamp(WorkshopCabinet + Vec3(0.2f, 2.60f, 0.2f));
+                r.SetSurface(Surface::Metal);
+                Cog(r, WorkshopCabinet + Vec3(0.95f, 2.75f, 0.05f), 0.36f, 0.4f, brass);
+                for (int i = 0; i < 4; ++i)
+                    box(WorkshopCabinet + Vec3(-0.7f, 2.35f + i * 0.08f, 0),
+                        Vec3(0.72f, 0.07f, 0.48f),
+                        Color(0.43f, 0.37f, 0.26f),
+                        Surface::Cloth);
+            });
+        fixture("workbench",
+            WorkshopBench,
+            [&]
+            {
+                // Continuous, well-used bench beneath the window: vise, hanging tools and tiny relay.
+                box(WorkshopBench + Vec3(0, 0.98f, 0),
+                    Vec3(5.8f, 0.22f, 1.4f),
+                    wood,
+                    Surface::Wood);
+                for (float x : {-2.45f, -0.85f, 0.85f, 2.45f})
+                    box(WorkshopBench + Vec3(x, 0.48f, 0),
+                        Vec3(0.20f, 0.96f, 1.15f),
+                        darkWood,
+                        Surface::Wood);
+                for (int col = 0; col < 4; ++col)
+                {
+                    Vec3 p = WorkshopBench + Vec3(-2.15f + col * 1.45f, 0.44f, 0);
+                    box(p, Vec3(1.24f, 0.78f, 1.18f), wood, Surface::Wood);
+                    box(p + Vec3(0, 0.12f, 0.62f),
+                        Vec3(1.1f, 0.34f, 0.06f),
+                        darkWood,
+                        Surface::Wood);
+                    r.SetSurface(Surface::Metal);
+                    r.Cylinder(p + Vec3(-0.13f, 0.12f, 0.68f),
+                        p + Vec3(0.13f, 0.12f, 0.68f),
+                        0.025f,
+                        brass);
+                }
+                box(WorkshopBench + Vec3(0.1f, 1.105f, 0.04f),
+                    Vec3(1.6f, 0.025f, 0.85f),
+                    Color(0.65f, 0.61f, 0.48f),
+                    Surface::Cloth);
+                box(WorkshopBench + Vec3(-1.75f, 1.30f, 0.42f),
+                    Vec3(0.55f, 0.46f, 0.42f),
+                    iron,
+                    Surface::Metal);
+                r.Cylinder(WorkshopBench + Vec3(-2.13f, 1.29f, 0.43f),
+                    WorkshopBench + Vec3(-1.35f, 1.29f, 0.43f),
+                    0.045f,
+                    iron);
+                r.SetSurface(Surface::Wood);
+                box(Vec3(0.0f, 2.35f, -5.00f), Vec3(0.85f, 1.5f, 0.10f), darkWood, Surface::Wood);
+                for (int i = 0; i < 5; ++i)
+                {
+                    float x = -0.30f + i * 0.15f;
+                    r.SetSurface(Surface::Metal);
+                    r.Cylinder(Vec3(x, 2.7f, -4.88f), Vec3(x, 2.0f, -4.88f), 0.026f, iron);
+                    r.Torus(Vec3(x, 2.75f, -4.88f), Vec3(0, 0, 1), 0.07f, 0.021f, brass);
+                }
+                Vec3 relay = WorkshopBench + Vec3(0.85f, 1.14f, 0.04f);
+                r.SetSurface(Surface::Metal);
+                r.Cylinder(relay, relay + Vec3(0, 0.09f, 0), 0.28f, iron);
+                Cog(r, relay + Vec3(0, 0.24f, 0), 0.20f, 0, brass);
+                r.Ellipsoid(relay + Vec3(0, 0.23f, 0),
+                    Vec3(0.07f, 0.11f, 0.07f),
+                    Color(0.32f, 0.57f, 0.53f),
+                    0.25f);
+                for (int i = 0; i < 8; ++i)
+                    r.Ellipsoid(WorkshopBench + Vec3(-0.65f + i * 0.23f,
+                                                    1.13f,
+                                                    0.30f + 0.10f * std::sin(float(i) * 3)),
+                        Vec3(0.025f, 0.025f, 0.04f),
+                        iron);
+                stool(WorkshopBench + Vec3(-1.0f, 0, 0.55f));
+                lamp(WorkshopBench + Vec3(2.4f, 1.42f, 0.15f));
+            });
+        fixture("side_cabinet",
+            Vec3(5.6f, 0, -1.9f),
+            [&]
+            {
+                box(Vec3(5.6f, 0.65f, -1.9f), Vec3(1.1f, 1.3f, 1.6f), wood, Surface::Wood);
+            });
+        fixture("toolbox",
+            WorkshopToolbox,
+            [&]
+            {
+                // Foreground chest; clear route from bed past tools to the workbench and right-hand exit.
+                box(WorkshopToolbox + Vec3(0, 0.37f, 0),
+                    Vec3(1.6f, 0.70f, 1.0f),
+                    darkWood,
+                    Surface::Wood);
+                r.Ellipsoid(WorkshopToolbox + Vec3(0, 0.72f, 0), Vec3(0.80f, 0.15f, 0.49f), wood);
+                for (int side = -1; side <= 1; side += 2)
+                    box(WorkshopToolbox + Vec3(side * 0.55f, 0.42f, 0),
+                        Vec3(0.10f, 0.83f, 1.02f),
+                        brass,
+                        Surface::Metal);
+                box(WorkshopToolbox + Vec3(0, 0.55f, 0.53f),
+                    Vec3(0.14f, 0.23f, 0.05f),
+                    brass,
+                    Surface::Metal);
+            });
+        fixture("exit",
+            WorkshopExit,
+            [&]
+            {
+                box(WorkshopExit + Vec3(0, 0.035f, 0),
+                    Vec3(1.0f, 0.05f, 1.8f),
+                    Color(0.43f, 0.45f, 0.46f),
+                    Surface::Stone);
+                for (float z : {1.25f, 3.55f})
+                    box(Vec3(6.80f, 1.38f, z),
+                        Vec3(0.24f, 2.76f, 0.24f),
+                        WithAlpha(darkWood, 0.55f),
+                        Surface::Wood);
+                box(Vec3(6.80f, 2.85f, 2.4f),
+                    Vec3(0.28f, 0.22f, 2.65f),
+                    WithAlpha(darkWood, 0.55f),
+                    Surface::Wood);
+                box(Vec3(6.1f, 1.2f, 3.55f),
+                    Vec3(1.30f, 2.40f, 0.12f),
+                    WithAlpha(wood, 0.45f),
+                    Surface::Wood);
+                lamp(Vec3(6.55f, 2.0f, 0.9f));
+            });
     }
-
-    // Two rear walls; actual opening for the large window over the workbench.
-    box(Vec3(-7, 2.1f, 0), Vec3(0.28f, 4.2f, 11), plaster, Surface::Plaster);
-    box(Vec3(-3.6f, 2.1f, -5.5f), Vec3(6.8f, 4.2f, 0.30f), plaster, Surface::Plaster);
-    box(Vec3(6.35f, 2.1f, -5.5f), Vec3(1.3f, 4.2f, 0.30f), plaster, Surface::Plaster);
-    box(Vec3(2.7f, 0.75f, -5.5f), Vec3(5.8f, 1.5f, 0.30f), stone, Surface::Stone);
-    box(Vec3(2.7f, 4.12f, -5.5f), Vec3(5.8f, 0.36f, 0.30f), plaster, Surface::Plaster);
-    box(Vec3(0, 0.28f, 5.5f), Vec3(14, 0.56f, 0.26f), stone, Surface::Stone);
-    box(Vec3(7, 0.45f, -2.2f), Vec3(0.28f, 0.9f, 6.6f), stone, Surface::Stone);
-    box(Vec3(7, 0.45f, 4.6f), Vec3(0.28f, 0.9f, 1.8f), stone, Surface::Stone);
-    for (int row = 0; row < 5; ++row)
-        for (int col = 0; col < 5; ++col)
-        {
-            float x = -6.4f + col * 1.18f + (row % 2) * 0.28f;
-            if (col == 2 && row > 1)
-                continue; // Broken plaster exposing a few masonry courses.
-            box(Vec3(x, 0.34f + row * 0.54f, -5.31f),
-                Vec3(1.07f, 0.47f, 0.06f),
-                stone,
-                Surface::Stone);
-        }
-    for (float x : {-6.8f, -3.5f, -0.35f, 5.75f, 6.85f})
-        box(Vec3(x, 2.15f, -5.24f), Vec3(0.22f, 4.3f, 0.24f), darkWood, Surface::Wood);
-    for (float z : {-5.25f, -1.5f, 2.9f, 5.2f})
-        box(Vec3(-6.78f, 2.15f, z), Vec3(0.24f, 4.3f, 0.22f), darkWood, Surface::Wood);
-    box(Vec3(0, 4.16f, -5.18f), Vec3(14, 0.30f, 0.32f), darkWood, Surface::Wood);
-    box(Vec3(-6.70f, 4.16f, 0), Vec3(0.32f, 0.30f, 11), darkWood, Surface::Wood);
-    r.SetSurface(Surface::Wood);
-    r.Cylinder(Vec3(-3.5f, 3.0f, -5.05f), Vec3(-2.2f, 4.05f, -5.05f), 0.09f, darkWood);
-
-    // Cool village silhouette through the window, contained inside the timber frame.
-    box(Vec3(2.7f, 2.77f, -5.46f),
-        Vec3(5.75f, 2.40f, 0.05f),
-        Color(0.34f, 0.43f, 0.56f),
-        Surface::Plain);
-    for (int i = 0; i < 13; ++i)
+    if (state.player.y > 2.8f)
     {
-        float x = 0.03f + i * 0.43f, h = 0.33f + 0.24f * (1 + std::sin(float(i) * 4.7f));
-        Color distant(0.22f + 0.012f * i, 0.28f + 0.009f * i, 0.36f + 0.007f * i);
-        box(Vec3(x, 1.65f + h / 2, -5.39f), Vec3(0.42f, h, 0.025f), distant, Surface::Plain);
-        r.Roof(Vec3(x, 1.65f + h, -5.39f), 0.49f, 0.03f, 0.21f, distant);
+        ActorScope residence(r, "residence", {}, true);
+        Workshop::DrawResidence(r);
     }
-    box(Vec3(4.7f, 2.55f, -5.38f),
-        Vec3(0.25f, 1.65f, 0.04f),
-        Color(0.24f, 0.30f, 0.39f),
-        Surface::Plain);
-    r.Roof(Vec3(4.7f, 3.38f, -5.38f), 0.45f, 0.03f, 0.53f, Color(0.23f, 0.28f, 0.36f));
-    for (float x : {-0.18f, 1.75f, 3.67f, 5.6f})
-        box(Vec3(x, 2.78f, -5.13f), Vec3(0.11f, 2.50f, 0.18f), darkWood, Surface::Wood);
-    for (float y : {1.53f, 2.55f, 4.0f})
-        box(Vec3(2.7f, y, -5.13f), Vec3(5.95f, 0.12f, 0.18f), darkWood, Surface::Wood);
-
-    // Bed and bedside belongings behind a low partition on the left.
-    box(WorkshopBed + Vec3(0, 0.37f, 0), Vec3(2.1f, 0.70f, 3.2f), darkWood, Surface::Wood);
-    box(WorkshopBed + Vec3(0, 0.84f, 0),
-        Vec3(1.94f, 0.27f, 3.0f),
-        Color(0.65f, 0.60f, 0.48f),
-        Surface::Cloth);
-    box(WorkshopBed + Vec3(0, 1.02f, 0.43f),
-        Vec3(1.92f, 0.12f, 2.0f),
-        Color(0.29f, 0.32f, 0.33f),
-        Surface::Cloth);
-    r.SetSurface(Surface::Cloth);
-    r.Ellipsoid(WorkshopBed + Vec3(0, 1.05f, -1.02f),
-        Vec3(0.78f, 0.17f, 0.38f),
-        Color(0.75f, 0.70f, 0.58f));
-    box(WorkshopBed + Vec3(0, 1.03f, -1.63f), Vec3(2.20f, 0.78f, 0.16f), wood, Surface::Wood);
-    box(WorkshopBed + Vec3(1.08f, 0.66f, 0), Vec3(0.10f, 1.22f, 3.3f), wood, Surface::Wood);
-    box(Vec3(-6.25f, 0.49f, 1.4f), Vec3(0.65f, 0.95f, 0.72f), wood, Surface::Wood);
-    lamp(Vec3(-6.25f, 1.22f, 1.4f));
-
-    // Stove, kettle and a tall iron chimney, rather than a large magical reactor.
-    box(WorkshopStove + Vec3(0, 0.63f, 0), Vec3(1.12f, 1.16f, 1.0f), iron, Surface::Metal);
-    box(WorkshopStove + Vec3(0, 0.65f, 0.53f),
-        Vec3(0.72f, 0.65f, 0.08f),
-        Color(0.35f, 0.21f, 0.10f),
-        Surface::Metal);
-    r.SetSurface(Surface::Plain);
-    r.Box(WorkshopStove + Vec3(0, 0.65f, 0.59f),
-        Vec3(0.47f, 0.40f, 0.025f),
-        Color(1, 0.39f, 0.08f),
-        0.95f);
-    r.SetSurface(Surface::Metal);
-    for (int i = -1; i <= 1; ++i)
-        r.Cylinder(WorkshopStove + Vec3(i * 0.17f, 0.43f, 0.62f),
-            WorkshopStove + Vec3(i * 0.17f, 0.89f, 0.62f),
-            0.025f,
-            iron);
-    r.Cylinder(WorkshopStove + Vec3(-0.22f, 1.2f, -0.2f),
-        WorkshopStove + Vec3(-0.22f, 4.65f, -0.2f),
-        0.17f,
-        iron);
-    r.Ellipsoid(WorkshopStove + Vec3(0.22f, 1.40f, 0.10f),
-        Vec3(0.26f, 0.22f, 0.23f),
-        Color(0.28f, 0.25f, 0.19f));
-    r.Torus(WorkshopStove + Vec3(0.22f, 1.64f, 0.10f), Vec3(0, 0, 1), 0.17f, 0.025f, iron);
-    for (int i = 0; i < 5; ++i)
-    {
-        r.SetSurface(Surface::Wood);
-        r.Cylinder(Vec3(-6.05f, 0.17f + (i / 3) * 0.18f, -4.45f + (i % 3) * 0.18f),
-            Vec3(-5.55f, 0.17f + (i / 3) * 0.18f, -4.45f + (i % 3) * 0.18f),
-            0.085f,
-            wood);
-    }
-
-    // Cabinet of small drawers, books and salvaged mechanical parts along the back.
-    box(WorkshopCabinet + Vec3(0, 1.15f, 0), Vec3(3.1f, 2.3f, 1.3f), wood, Surface::Wood);
-    for (int row = 0; row < 5; ++row)
-        for (int col = 0; col < 3; ++col)
-        {
-            Vec3 p = WorkshopCabinet + Vec3(-1.0f + col, 0.28f + row * 0.43f, 0.69f);
-            box(p, Vec3(0.91f, 0.36f, 0.06f), Color(0.37f, 0.29f, 0.20f), Surface::Wood);
-            r.SetSurface(Surface::Metal);
-            r.Cylinder(p + Vec3(-0.12f, 0, 0.05f), p + Vec3(0.12f, 0, 0.05f), 0.025f, brass);
-        }
-    lamp(WorkshopCabinet + Vec3(0.2f, 2.60f, 0.2f));
-    r.SetSurface(Surface::Metal);
-    Cog(r, WorkshopCabinet + Vec3(0.95f, 2.75f, 0.05f), 0.36f, 0.4f, brass);
-    for (int i = 0; i < 4; ++i)
-        box(WorkshopCabinet + Vec3(-0.7f, 2.35f + i * 0.08f, 0),
-            Vec3(0.72f, 0.07f, 0.48f),
-            Color(0.43f, 0.37f, 0.26f),
-            Surface::Cloth);
-
-    // Continuous, well-used bench beneath the window: vise, hanging tools and tiny relay.
-    box(WorkshopBench + Vec3(0, 0.98f, 0), Vec3(5.8f, 0.22f, 1.4f), wood, Surface::Wood);
-    for (float x : {-2.45f, -0.85f, 0.85f, 2.45f})
-        box(WorkshopBench + Vec3(x, 0.48f, 0), Vec3(0.20f, 0.96f, 1.15f), darkWood, Surface::Wood);
-    for (int col = 0; col < 4; ++col)
-    {
-        Vec3 p = WorkshopBench + Vec3(-2.15f + col * 1.45f, 0.44f, 0);
-        box(p, Vec3(1.24f, 0.78f, 1.18f), wood, Surface::Wood);
-        box(p + Vec3(0, 0.12f, 0.62f), Vec3(1.1f, 0.34f, 0.06f), darkWood, Surface::Wood);
-        r.SetSurface(Surface::Metal);
-        r.Cylinder(p + Vec3(-0.13f, 0.12f, 0.68f), p + Vec3(0.13f, 0.12f, 0.68f), 0.025f, brass);
-    }
-    box(WorkshopBench + Vec3(0.1f, 1.105f, 0.04f),
-        Vec3(1.6f, 0.025f, 0.85f),
-        Color(0.65f, 0.61f, 0.48f),
-        Surface::Cloth);
-    box(WorkshopBench + Vec3(-1.75f, 1.30f, 0.42f),
-        Vec3(0.55f, 0.46f, 0.42f),
-        iron,
-        Surface::Metal);
-    r.Cylinder(WorkshopBench + Vec3(-2.13f, 1.29f, 0.43f),
-        WorkshopBench + Vec3(-1.35f, 1.29f, 0.43f),
-        0.045f,
-        iron);
-    r.SetSurface(Surface::Wood);
-    box(Vec3(0.0f, 2.35f, -5.00f), Vec3(0.85f, 1.5f, 0.10f), darkWood, Surface::Wood);
-    for (int i = 0; i < 5; ++i)
-    {
-        float x = -0.30f + i * 0.15f;
-        r.SetSurface(Surface::Metal);
-        r.Cylinder(Vec3(x, 2.7f, -4.88f), Vec3(x, 2.0f, -4.88f), 0.026f, iron);
-        r.Torus(Vec3(x, 2.75f, -4.88f), Vec3(0, 0, 1), 0.07f, 0.021f, brass);
-    }
-    Vec3 relay = WorkshopBench + Vec3(0.85f, 1.14f, 0.04f);
-    r.SetSurface(Surface::Metal);
-    r.Cylinder(relay, relay + Vec3(0, 0.09f, 0), 0.28f, iron);
-    Cog(r, relay + Vec3(0, 0.24f, 0), 0.20f, state.tutorialStage >= 3 ? time * 0.12f : 0, brass);
-    r.Ellipsoid(relay + Vec3(0, 0.23f, 0),
-        Vec3(0.07f, 0.11f, 0.07f),
-        Color(0.32f, 0.57f, 0.53f),
-        0.25f);
-    for (int i = 0; i < 8; ++i)
-        r.Ellipsoid(WorkshopBench +
-                        Vec3(-0.65f + i * 0.23f, 1.13f, 0.30f + 0.10f * std::sin(float(i) * 3)),
-            Vec3(0.025f, 0.025f, 0.04f),
-            iron);
-    stool(WorkshopBench + Vec3(-1.0f, 0, 0.55f));
-    lamp(WorkshopBench + Vec3(2.4f, 1.42f, 0.15f));
-    box(Vec3(5.6f, 0.65f, -1.9f), Vec3(1.1f, 1.3f, 1.6f), wood, Surface::Wood);
-
-    // Storage loft and a short ladder, kept peripheral to the playable floor.
-    float loftAlpha = state.player.x < -3.9f && state.player.z < 1.2f ? 0.24f : 1;
-    for (int i = 0; i < 7; ++i)
-        box(Vec3(-5.55f, 3.25f, -4.5f + i * 0.82f),
-            Vec3(2.8f, 0.16f, 0.78f),
-            WithAlpha(wood, loftAlpha),
-            Surface::Wood);
-    box(Vec3(-4.12f, 3.18f, -2.1f),
-        Vec3(0.18f, 0.28f, 6.0f),
-        WithAlpha(darkWood, loftAlpha),
-        Surface::Wood);
-    for (int i = 0; i < 5; ++i)
-        box(Vec3(-5.7f, 3.65f, -4.1f + i * 0.94f),
-            Vec3(0.9f, 0.66f, 0.74f),
-            WithAlpha(wood, loftAlpha),
-            Surface::Wood);
-    r.SetSurface(Surface::Wood);
-    for (float z : {-2.65f, -1.85f})
-        r.Cylinder(Vec3(-6.35f, 0, z), Vec3(-5.85f, 3.25f, z), 0.045f, wood);
-    for (int i = 0; i < 10; ++i)
-    {
-        float y = 0.18f + i * 0.31f, x = -6.35f + y / 3.25f * 0.5f;
-        r.Cylinder(Vec3(x, y, -2.65f), Vec3(x, y, -1.85f), 0.04f, wood);
-    }
-
-    // Foreground chest; clear route from bed past tools to the workbench and right-hand exit.
-    box(WorkshopToolbox + Vec3(0, 0.37f, 0), Vec3(1.6f, 0.70f, 1.0f), darkWood, Surface::Wood);
-    r.Ellipsoid(WorkshopToolbox + Vec3(0, 0.72f, 0), Vec3(0.80f, 0.15f, 0.49f), wood);
-    for (int side = -1; side <= 1; side += 2)
-        box(WorkshopToolbox + Vec3(side * 0.55f, 0.42f, 0),
-            Vec3(0.10f, 0.83f, 1.02f),
-            brass,
-            Surface::Metal);
-    box(WorkshopToolbox + Vec3(0, 0.55f, 0.53f), Vec3(0.14f, 0.23f, 0.05f), brass, Surface::Metal);
-    box(WorkshopExit + Vec3(0, 0.035f, 0),
-        Vec3(1.0f, 0.05f, 1.8f),
-        Color(0.43f, 0.45f, 0.46f),
-        Surface::Stone);
-    for (float z : {1.25f, 3.55f})
-        box(Vec3(6.80f, 1.38f, z),
-            Vec3(0.24f, 2.76f, 0.24f),
-            WithAlpha(darkWood, 0.55f),
-            Surface::Wood);
-    box(Vec3(6.80f, 2.85f, 2.4f),
-        Vec3(0.28f, 0.22f, 2.65f),
-        WithAlpha(darkWood, 0.55f),
-        Surface::Wood);
-    box(Vec3(6.1f, 1.2f, 3.55f), Vec3(1.30f, 2.40f, 0.12f), WithAlpha(wood, 0.45f), Surface::Wood);
-    lamp(Vec3(6.55f, 2.0f, 0.9f));
 
     r.SetSurface(Surface::Plain);
     if (!state.villageEntered && state.tutorialStage >= 3 &&
@@ -1589,15 +1666,25 @@ void Game::DrawWorkshop(Renderer& r)
     if (nearestId >= 0)
     {
         Vec3 p = InteractionPosition(nearestId);
-        p.y = 0.10f;
+        p.y += 0.10f;
         r.Ring(p, 0.62f, 0.035f, Gold, 0.15f);
     }
 }
 
 void Game::DrawWorld(Renderer& r)
 {
-    world.Draw(r, state.player, time);
-    Town::DrawGround(r);
+    {
+        ActorScope group(r, "forest", {}, true);
+        world.Draw(r, state.player, time);
+    }
+    {
+        ActorScope group(r, "town_ground", {}, true);
+        Town::DrawGround(r);
+    }
+    {
+        ActorScope group(r, "outskirts", {}, true);
+        Town::DrawOutskirts(r);
+    }
     // Small curved grass blades only near the player; no tufts on roads, bridges or solid objects.
     r.SetSurface(Surface::GrassBlade);
     int grassX = int(std::floor(state.player.x / 3)), grassZ = int(std::floor(state.player.z / 3));
@@ -1616,22 +1703,17 @@ void Game::DrawWorld(Renderer& r)
                 Color(.31f + noise * .04f, .39f + noise * .03f, .20f),
                 noise * 6.2831853f);
         }
-    // Village well, stone basin and still water.
-    r.SetSurface(Surface::Stone);
-    r.Box(Vec3(0, 0.38f, 0), Vec3(1.8f, 0.7f, 1.8f), Color(0.34f, 0.38f, 0.36f));
-    r.Box(Vec3(0, 0.74f, 0), Vec3(1.5f, 0.035f, 1.5f), Color(0.16f, 0.32f, 0.34f), 0.1f);
-    r.Box(Vec3(-1, 1.25f, 0), Vec3(0.15f, 2.5f, 0.15f), Color(0.27f, 0.24f, 0.20f));
-    r.Box(Vec3(1, 1.25f, 0), Vec3(0.15f, 2.5f, 0.15f), Color(0.27f, 0.24f, 0.20f));
-    r.Roof(Vec3(0, 2.4f, 0), 2.8f, 2.1f, 0.8f, Color(0.25f, 0.30f, 0.28f));
-    Resonator(r, Vec3(0, 0.76f, 0), 0.58f, time);
-    r.Cylinder(Vec3(0, 0.075f, 0), Vec3(0, 0.075f, 2.8f), 0.045f, Color(0.55f, 0.37f, 0.18f));
-    r.Torus(Vec3(0, 1.4f, 0.94f), Vec3(0, 0, 1), 0.35f, 0.05f, Color(0.59f, 0.42f, 0.23f));
+    {
+        ActorScope fountain(r, "fountain");
+        Town::DrawFountain(r);
+    }
 
     // Market awnings and low benches give the plaza a lived-in silhouette.
     r.SetSurface(Surface::Wood);
     for (int i = 0; i < 6; ++i)
     {
         Vec3 stall = StallPositions[i];
+        ActorScope object(r, "stall_" + std::to_string(i), stall);
         r.Box(stall + Vec3(0, 0.72f, 0), Vec3(2.2f, 0.18f, 1.1f), Color(0.39f, 0.31f, 0.22f));
         for (int side = -1; side <= 1; side += 2)
             r.Box(stall + Vec3(side * 0.95f, 1.25f, 0),
@@ -1642,6 +1724,15 @@ void Game::DrawWorld(Renderer& r)
             1.8f,
             0.35f,
             i == 0 ? Color(0.50f, 0.30f, 0.25f) : Color(0.34f, 0.44f, 0.38f));
+        if (i == 0 || i == 5)
+        {
+            r.SetSurface(Surface::Metal);
+            r.Torus(stall + Vec3(0, 1.6f, .65f), Vec3(0, 0, 1), .22f, .05f, Gold);
+            r.SetSurface(Surface::Cloth);
+            for (int flag = -1; flag <= 1; ++flag)
+                r.Box(stall + Vec3(flag * .7f, 2.2f, .8f), Vec3(.3f, .45f, .05f), Gold);
+            r.SetSurface(Surface::Wood);
+        }
         for (int item = 0; item < 4; ++item)
             r.Box(stall + Vec3(-0.7f + item * 0.45f, 0.91f, 0),
                 Vec3(0.28f, 0.23f, 0.38f),
@@ -1650,170 +1741,32 @@ void Game::DrawWorld(Renderer& r)
     for (int i = 0; i < 2; ++i)
     {
         Vec3 p = BenchPositions[i];
+        ActorScope object(r, "bench_" + std::to_string(i), p);
         r.Box(p + Vec3(0, 0.45f, 0), Vec3(1.8f, 0.13f, 0.60f), Color(0.36f, 0.30f, 0.22f));
         r.Box(p + Vec3(-0.65f, 0.20f, 0), Vec3(0.14f, 0.4f, 0.5f), Color(0.27f, 0.25f, 0.20f));
         r.Box(p + Vec3(0.65f, 0.20f, 0), Vec3(0.14f, 0.4f, 0.5f), Color(0.27f, 0.25f, 0.20f));
     }
 
-    for (const auto& h : houses)
+    for (size_t houseIndex = 0; houseIndex < houses.size(); ++houseIndex)
     {
+        auto h = houses[houseIndex];
+        ActorScope building(r, "building_" + std::to_string(houseIndex), h.center);
         if (!r.Visible(h.center + Vec3(0, h.size.y / 2, 0), Length(h.size) * 0.65f + 3))
             continue;
-        size_t variant = size_t(&h - houses.data()) % 4;
-        float roofHeight = 1.35f + float(variant) * 0.30f;
         Vec3 delta = h.center - state.player;
         bool obscures = delta.x + delta.z > 0 && delta.x + delta.z < 14 &&
                         std::abs(delta.x - delta.z) < h.size.x + h.size.z;
         float alpha = obscures ? 0.24f : 1.0f;
-        Color wall = WithAlpha(h.walls, alpha), roof = WithAlpha(h.roof, alpha);
-        r.SetSurface(Surface::Plaster);
-        r.Box(h.center + Vec3(0, h.size.y / 2, 0), h.size, wall);
-        r.SetSurface(Surface::Stone);
-        r.Box(h.center + Vec3(0, 0.22f, 0),
-            Vec3(h.size.x + 0.25f, 0.44f, h.size.z + 0.25f),
-            WithAlpha(Color(0.29f, 0.32f, 0.31f), alpha));
-        r.SetSurface(Surface::Slate);
-        r.Roof(h.center + Vec3(0, h.size.y, 0), h.size.x + 0.9f, h.size.z + 0.9f, roofHeight, roof);
-        r.SetSurface(Surface::Stone);
-        r.Box(h.center + Vec3(-h.size.x * 0.26f, h.size.y + 1.2f, 0),
-            Vec3(0.65f, 1.7f, 0.65f),
-            WithAlpha(Color(0.31f, 0.30f, 0.26f), alpha));
-        for (int side = -1; side <= 1; side += 2)
-        {
-            Vec3 window =
-                h.center + Vec3(float(side) * h.size.x * 0.29f, 1.75f, h.size.z / 2 + 0.02f);
-            r.SetSurface(Surface::Plain);
-            r.Box(window,
-                Vec3(0.88f, 0.95f, 0.06f),
-                WithAlpha(Color(0.91f, 0.60f, 0.26f), alpha),
-                0.8f);
-            r.Box(window + Vec3(0, 0, 0.04f),
-                Vec3(0.07f, 1, 0.05f),
-                WithAlpha(Color(0.22f, 0.25f, 0.23f), alpha));
-            r.Box(window + Vec3(0, 0, 0.04f),
-                Vec3(0.92f, 0.07f, 0.05f),
-                WithAlpha(Color(0.22f, 0.25f, 0.23f), alpha));
-        }
-        r.Box(h.center + Vec3(0, 0.95f, h.size.z / 2 + 0.04f),
-            Vec3(0.95f, 1.9f, 0.10f),
-            WithAlpha(Color(0.24f, 0.25f, 0.22f), alpha));
-        r.Box(h.center + Vec3(0, 0.16f, h.size.z / 2 + 0.5f), Vec3(1.4f, 0.3f, 0.8f), wall);
-        Color timber = WithAlpha(Color(0.26f, 0.18f, 0.12f), alpha);
-        Color brass = WithAlpha(Color(0.56f, 0.39f, 0.19f), alpha);
-        Color masonry = WithAlpha(Color(0.42f, 0.43f, 0.37f), alpha);
-        float front = h.size.z / 2 + 0.10f;
-        r.SetSurface(Surface::Wood);
-        // Half-timber frame and diagonal braces on plaster/stone walls.
-        for (int side = -1; side <= 1; side += 2)
-        {
-            r.Box(h.center + Vec3(side * (h.size.x / 2 - 0.12f), h.size.y / 2, front),
-                Vec3(0.18f, h.size.y, 0.18f),
-                timber);
-            r.Cylinder(h.center + Vec3(side * 0.7f, h.size.y - 0.25f, front),
-                h.center + Vec3(side * (h.size.x / 2 - 0.2f), 1.1f, front),
-                0.07f,
-                timber);
-            r.Box(h.center +
-                      Vec3(h.size.x / 2 + 0.04f, h.size.y / 2, side * (h.size.z / 2 - 0.12f)),
-                Vec3(0.18f, h.size.y, 0.18f),
-                timber);
-            Vec3 window = h.center + Vec3(side * h.size.x * 0.29f, 2.16f, front - 0.04f);
-            r.Ellipsoid(window,
-                Vec3(0.44f, 0.29f, 0.055f),
-                WithAlpha(Color(0.91f, 0.60f, 0.26f), alpha),
-                0.7f);
-        }
-        for (float level : {0.7f, h.size.y - 0.12f})
-        {
-            r.Box(h.center + Vec3(0, level, front), Vec3(h.size.x, 0.16f, 0.18f), timber);
-            r.Box(h.center + Vec3(h.size.x / 2 + 0.05f, level, 0),
-                Vec3(0.16f, 0.16f, h.size.z),
-                timber);
-        }
-        for (int brick = 0; brick < 6; ++brick)
-        {
-            r.SetSurface(Surface::Stone);
-            float x = -h.size.x / 2 + (brick + 0.5f) * h.size.x / 6;
-            r.Box(h.center + Vec3(x, 0.35f, front),
-                Vec3(h.size.x / 6 - 0.05f, 0.45f, 0.15f),
-                masonry);
-        }
-        // Slate courses and ridge caps keep roofs from reading as single blocks.
-        r.SetSurface(Surface::Slate);
-        for (int row = 1; row <= 4; ++row)
-            for (int side = -1; side <= 1; side += 2)
-            {
-                float z = side * (h.size.z + 0.9f) * 0.5f * row / 4;
-                float y = h.size.y + roofHeight * (1 - row / 4.0f) + 0.035f;
-                r.Cylinder(h.center + Vec3(-(h.size.x + 0.9f) / 2, y, z),
-                    h.center + Vec3((h.size.x + 0.9f) / 2, y, z),
-                    0.035f,
-                    timber);
-            }
-        r.Cylinder(h.center + Vec3(-h.size.x / 2 - 0.45f, h.size.y + roofHeight + 0.03f, 0),
-            h.center + Vec3(h.size.x / 2 + 0.45f, h.size.y + roofHeight + 0.03f, 0),
-            0.09f,
-            timber);
-        if (h.size.y > 4.5f)
-        {
-            // A continuous second floor, separate windows, projecting beams and shutters.
-            float floor = h.size.y * 0.51f;
-            r.SetSurface(Surface::Wood);
-            r.Box(h.center + Vec3(0, floor, front + 0.08f),
-                Vec3(h.size.x + 0.25f, 0.24f, 0.32f),
-                timber);
-            for (int side = -1; side <= 1; side += 2)
-            {
-                Vec3 p = h.center + Vec3(side * h.size.x * 0.28f, floor + 1.0f, front + 0.03f);
-                r.SetSurface(Surface::Plain);
-                r.Box(p,
-                    Vec3(0.8f, 1.0f, 0.06f),
-                    WithAlpha(Color(0.76f, 0.55f, 0.30f), alpha),
-                    0.45f);
-                r.SetSurface(Surface::Wood);
-                for (int shutter = -1; shutter <= 1; shutter += 2)
-                    r.Box(p + Vec3(shutter * 0.53f, 0, 0.03f), Vec3(0.23f, 1.1f, 0.10f), timber);
-                r.Box(p + Vec3(0, -0.57f, 0.14f), Vec3(1.3f, 0.13f, 0.4f), timber);
-            }
-        }
-        if (variant == 1)
-        {
-            r.SetSurface(Surface::Wood);
-            r.Roof(h.center + Vec3(0, 2.2f, front + 0.5f), 2.0f, 1.1f, 0.4f, roof);
-        }
-        else if (variant == 2)
-        {
-            r.SetSurface(Surface::Plaster);
-            r.Box(h.center + Vec3(0, h.size.y + 0.45f, 0.9f), Vec3(1.5f, 0.9f, 1.4f), wall);
-            r.SetSurface(Surface::Slate);
-            r.Roof(h.center + Vec3(0, h.size.y + 0.9f, 0.9f), 1.9f, 1.7f, 0.6f, roof);
-        }
-        // Brass transmission lines connect a small wall-mounted rune regulator.
-        r.SetSurface(Surface::Metal);
-        Vec3 regulator = h.center + Vec3(-h.size.x * 0.36f, 1.0f, front + 0.16f);
-        r.Cylinder(h.center + Vec3(-h.size.x / 2, 0.85f, front),
-            h.center + Vec3(h.size.x / 2, 0.85f, front),
-            0.065f,
-            brass);
-        r.Torus(regulator, Vec3(0, 0, 1), 0.23f, 0.05f, brass);
-        r.Ellipsoid(regulator, Vec3(0.13f, 0.13f, 0.07f), WithAlpha(Teal, alpha), 0.65f);
-        Cog(r, h.center + Vec3(0, h.size.y - 0.50f, front + 0.06f), 0.29f, time * 0.22f, brass);
-        if (&h == &houses[1])
-            Town::DrawHall(r, h, alpha);
-        if (&h == &houses[2])
-        {
-            r.SetSurface(Surface::Metal);
-            r.Torus(h.center + Vec3(0, 3.3f, h.size.z * .5f + .22f),
-                Vec3(0, 0, 1),
-                .65f,
-                .10f,
-                brass);
-            r.Box(h.center + Vec3(0, 3.3f, h.size.z * .5f + .22f), Vec3(.15f, .9f, .12f), brass);
-        }
+        if (!r.BeginModel("building_" + std::to_string(houseIndex), h.center, 1, alpha, h.yaw))
+            continue;
+        Town::DrawArchitecture(r, h, houseIndex);
+        r.EndModel();
     }
+    r.SetSurface(Surface::Plain);
     r.Ring(WorkshopDoor + Vec3(0, 0.09f, 0), 0.72f, 0.045f, Gold, 0.5f);
     for (size_t i = 0; i < trees.size(); ++i)
     {
+        ActorScope tree(r, "tree_" + std::to_string(i), trees[i]);
         if (!r.Visible(trees[i] + Vec3(0, 3, 0), 5))
             continue;
         Vec3 p = trees[i];
@@ -1843,9 +1796,13 @@ void Game::DrawWorld(Renderer& r)
                 true);
         }
     }
-    Town::DrawWalls(r);
+    {
+        ActorScope group(r, "walls", {}, true);
+        Town::DrawWalls(r);
+    }
     // Watermill wheel on the stream bank, with slow mechanical rotation.
-    Vec3 wheel(51.7f, 1.3f, 6);
+    Vec3 wheel = houses[5].center +
+                 Town::Rotate(Vec3(2.4f, 1.3f, houses[5].size.z * .5f + .35f), houses[5].yaw);
     r.Torus(wheel, Vec3(1, 0, 0), 1.15f, 0.10f, Color(0.30f, 0.23f, 0.16f));
     r.Cylinder(wheel - Vec3(0.3f, 0, 0),
         wheel + Vec3(1.3f, 0, 0),
@@ -1859,10 +1816,10 @@ void Game::DrawWorld(Renderer& r)
         r.Box(wheel + d * 1.13f, Vec3(0.65f, 0.15f, 0.35f), Color(0.35f, 0.26f, 0.16f));
     }
     r.SetSurface(Surface::Metal);
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 2; ++i)
     {
         Vec3 p = LampPositions[i];
-        bool lit = i == 2 || state.lamps[i];
+        bool lit = state.lamps[i];
         Color brass(0.56f, 0.39f, 0.20f), iron(0.21f, 0.26f, 0.25f);
         r.Cylinder(Vec3(p.x, 0, p.z), p, 0.09f, iron);
         r.Cylinder(Vec3(p.x, 0, p.z), Vec3(p.x, 0.18f, p.z), 0.27f, brass);
@@ -1918,6 +1875,9 @@ void Game::DrawWorld(Renderer& r)
     }
     for (size_t i = 0; i < villagers.size(); ++i)
     {
+        ActorScope character(r,
+            "entity/npc_" + std::to_string(i),
+            i == 0 ? state.riaPosition : villagers[i].position);
         if (villagers[i].inside)
             continue;
         const auto& v = villagers[i];
@@ -1955,6 +1915,7 @@ void Game::DrawWorld(Renderer& r)
         repairTarget >= 0 ? int(NpcBehavior::Activity::Repair) : 0);
     for (const auto& step : footsteps)
     {
+        ActorScope effect(r, "footstep_" + std::to_string(step.seed), step.position);
         float fade = Clamp(step.life / .42f, 0, 1), age = 1 - fade;
         r.SetSurface(Surface::Plain);
         r.Ellipsoid(step.position,
@@ -1977,11 +1938,26 @@ void Game::DrawHud(Renderer& r)
     r.Panel(30, 28, 4, 108, Gold);
     r.Text(52, 40, L"회색 새벽", 30, Paper);
     bool deepForest = !Town::InTown(state.player);
-    std::wstring area = state.inWorkshop       ? L"정비소 내부"
-                        : deepForest           ? L"에른하임 외곽 숲"
-                        : state.player.z < -10 ? L"숲 가장자리"
-                        : state.player.x < -9  ? L"정비 골목"
-                                               : L"에른하임 광장";
+    float townRadius = GroundDistance(state.player, Vec3());
+    std::wstring area = state.inWorkshop
+                            ? (state.player.y > 2.8f ? L"정비소 · 2층 주거" : L"정비소 · 1층 정비")
+                        : deepForest               ? L"에른하임 외곽 숲"
+                        : townRadius < Town::Plaza ? L"중앙 분수 광장"
+                        : townRadius < 76          ? L"에른하임 중심 시가지"
+                        : townRadius < 116         ? L"에른하임 주택가"
+                                                   : L"에른하임 전원 외곽";
+    if (!state.inWorkshop)
+    {
+        if (state.player.z > 151 && state.player.z < 188 && std::abs(state.player.x) < 42)
+            area = L"에른하임 · 남문 외곽 시장";
+        else if (state.player.x > 68 && state.player.x < 140 && state.player.z > 150 &&
+                 state.player.z < 199)
+            area = L"에른하임 · 논과 밭";
+        else if (Town::DistrictAt(state.player) == Town::District::Affluent)
+            area = L"에른하임 · 고급 주거지";
+        else if (Town::DistrictAt(state.player) == Town::District::Working)
+            area = L"에른하임 · 서민 주택가";
+    }
     r.Text(53,
         86,
         area + L" / " + std::to_wstring(int(state.hour)) + L":" +
@@ -2065,13 +2041,13 @@ void Game::DrawHud(Renderer& r)
                                      : OpenWorld::TrailDistance(p) < 3))
                     map(p, Color(0.36f, 0.33f, 0.24f), 3);
             }
-        for (int i = -74; i <= 74; i += 2)
+        for (int i = -int(Town::Wall); i <= int(Town::Wall); i += 2)
             if (std::abs(i) > 7)
             {
-                map(Vec3(float(i), 0, -74), Color(.48f, .48f, .43f), 2);
-                map(Vec3(float(i), 0, 74), Color(.48f, .48f, .43f), 2);
-                map(Vec3(-74, 0, float(i)), Color(.48f, .48f, .43f), 2);
-                map(Vec3(74, 0, float(i)), Color(.48f, .48f, .43f), 2);
+                map(Vec3(float(i), 0, -Town::Wall), Color(.48f, .48f, .43f), 2);
+                map(Vec3(float(i), 0, Town::Wall), Color(.48f, .48f, .43f), 2);
+                map(Vec3(-Town::Wall, 0, float(i)), Color(.48f, .48f, .43f), 2);
+                map(Vec3(Town::Wall, 0, float(i)), Color(.48f, .48f, .43f), 2);
             }
         for (const auto& h : houses)
             map(h.center, Color(0.51f, 0.48f, 0.39f), 6);
@@ -2100,7 +2076,7 @@ void Game::DrawHud(Renderer& r)
     r.Panel(30, 842, 1540, 36, Ink);
     r.Text(49,
         849,
-        L"WASD 이동   왼쪽 SHIFT 달리기   E 상호작용   TAB 기록   휠 확대/축소   F5 저장   F9 불러오기   ESC 일시정지",
+        L"WASD 이동   왼쪽 SHIFT 달리기   J 공격   E 상호작용   TAB 기록   휠 확대/축소   F5 저장   F9 불러오기   ESC 일시정지",
         17,
         Paper,
         1500);
@@ -2143,7 +2119,7 @@ void Game::DrawHud(Renderer& r)
         r.Text(338,
             240,
             state.introductionDone
-                ? L"숲 가장자리의 순찰등을 복구하고, 북쪽 폐종대의 공명을 조사한다.\n조사 순서와 이동 경로는 자유다. 마치면 광장의 리아에게 보고한다."
+                ? L"서쪽·동쪽 거리의 순찰등을 복구하고, 북쪽 폐종대의 공명을 조사한다.\n조사 순서와 이동 경로는 자유다. 마치면 광장의 리아에게 보고한다."
                 : L"익숙한 정비소에서 하루를 시작한다. 이동과 공구 사용을 익히고\n작은 조절기를 손보는 동안 마을의 손님이 찾아온다.",
             22,
             Paper,
@@ -2153,21 +2129,21 @@ void Game::DrawHud(Renderer& r)
             r.Text(338,
                 340,
                 std::wstring(state.lamps[0] ? L"[완료]" : L"[미발견]") +
-                    L" 서쪽 순찰등  ·  숲 서쪽 길",
+                    L" 서쪽 순찰등  ·  서쪽 순환도로",
                 22,
                 state.lamps[0] ? Teal : Paper,
                 920);
             r.Text(338,
                 388,
                 std::wstring(state.lamps[1] ? L"[완료]" : L"[미발견]") +
-                    L" 동쪽 순찰등  ·  숲 동쪽 길",
+                    L" 동쪽 순찰등  ·  동쪽 순환도로",
                 22,
                 state.lamps[1] ? Teal : Paper,
                 920);
             r.Text(338,
                 436,
                 std::wstring(state.clue ? L"[완료]" : L"[미발견]") +
-                    L" 공명 흔적  ·  가장 북쪽의 폐종대",
+                    L" 공명 흔적  ·  광장 북쪽 폐종대",
                 22,
                 state.clue ? Teal : Paper,
                 920);
@@ -2183,7 +2159,7 @@ void Game::DrawHud(Renderer& r)
                 920);
             r.Text(338,
                 388,
-                state.tutorialStage >= 2 ? L"[완료] 공구 챙기기" : L"[미완료] 침대 앞 공구함에서 E",
+                state.tutorialStage >= 2 ? L"[완료] 공구 챙기기" : L"[미완료] 앞쪽 공구함에서 E",
                 22,
                 Paper,
                 920);
@@ -2199,15 +2175,25 @@ void Game::DrawHud(Renderer& r)
             state.completed
                 ? L"보고 완료. 기념 정비 표식을 받았다. 남은 마을을 자유롭게 탐험할 수 있다."
             : state.accepted
-                ? (Ready(state) ? L"조사를 마쳤다. 광장 서쪽의 리아에게 보고하자."
+                ? (Ready(state) ? L"조사를 마쳤다. 분수 광장 서쪽의 리아에게 보고하자."
                                 : L"정비소에서 의뢰를 받았다. 남은 장소를 원하는 순서로 살펴보자.")
                 : TutorialObjective();
+        if (state.completed)
+        {
+            status = !state.rpg.chapterAccepted  ? L"다음 의뢰: 광장의 리아와 대화"
+                     : state.rpg.chapterReported ? L"메인 1장 현장 의뢰 완료 · 남은 숲 자유 탐사"
+                     : state.rpg.relayFixed      ? L"중계 장치 복구 완료 · 리아에게 직접 보고"
+                                            : L"북문 너머 중계 장치 수리 · 모든 전투/기록은 선택";
+        }
         r.Text(338, 516, status, 22, Gold, 920);
         if (state.introductionDone)
             r.Text(338,
                 580,
                 L"숲속 쉼터 탐사 기록: " + std::to_wstring(state.forestDiscoveries.size()) +
-                    L"곳  ·  북문 너머 자유 탐사",
+                    L"곳  ·  현장 기록 " +
+                    std::to_wstring(
+                        (state.rpg.records & 1 ? 1 : 0) + (state.rpg.records & 2 ? 1 : 0)) +
+                    L"/2 (선택)",
                 18,
                 Teal,
                 920);
@@ -2282,7 +2268,7 @@ void Game::DrawHud(Renderer& r)
 bool Game::FindPath(Vec3 from, Vec3 to, std::vector<Vec3>& path) const
 {
     path.clear();
-    const int edge = 76, width = edge * 2 + 1, count = width * width;
+    const int edge = int(Town::Wall + 2), width = edge * 2 + 1, count = width * width;
     if (navigationLinks.empty())
         navigationLinks.assign(count * 4, -1);
     auto cell = [&](Vec3 p)
@@ -2385,8 +2371,8 @@ void Game::BuildRoutine(Villager& v, size_t index)
     };
     v.home = safe(v.home);
     v.position = v.home;
-    Vec3 work = index % 3 == 0 ? Vec3(5, 0, 5) : index % 3 == 1 ? Vec3(-26, 0, 6) : Vec3(14, 0, 11);
-    Vec3 rest = index % 2 == 0 ? Vec3(-5, 0, -1) : Vec3(6, 0, 22);
+    Vec3 work = Town::Approach(houses[1 + index % 5]);
+    Vec3 rest = index % 2 == 0 ? Vec3(-7, 0, 6) : Vec3(7, 0, 6);
     v.routine = {v.home, safe(work + Vec3(float(index % 3), 0, 0)), safe(rest), v.home};
     v.routineStop = 0;
     v.pathStop = 0;
@@ -2430,6 +2416,7 @@ void Game::ResetProgress()
         }
     }
     TutorialState fresh;
+    fresh.rpg.seed = Rpg::NewSeed();
     if (!Store(fresh))
     {
         toast = L"초기 상태 저장에 실패해 현재 진행을 유지합니다.";
@@ -2450,9 +2437,12 @@ void Game::ResetProgress()
         v.stride = 0;
         v.pause = 0;
     }
-    villagers[1].position = Vec3(-14, 0, 9);
+    villagers[1].position = TownArrival;
     villagers[1].inside = true;
     state = fresh;
+    world.SetSeed(state.rpg.seed);
+    ResetCombat();
+    InitializeScene();
     camera = state.player + Vec3(0, 0.6f, 0);
     facing = Vec3(0, 0, -1);
     time = walkCycle = walkedDistance = clientArrivalTime = footstepDistance = riaStride = 0;
@@ -2470,8 +2460,8 @@ void Game::ResetProgress()
     world.Update(state.player);
     ClearInput();
     toast = attributes != INVALID_FILE_ATTRIBUTES
-                ? L"새 게임으로 초기화했습니다. 이전 v5 저장은 .reset-backup에 보관했습니다."
-                : L"새 게임으로 초기화했습니다. 기존 v4/v3 저장은 그대로 보존했습니다.";
+                ? L"새 게임으로 초기화했습니다. 이전 v10 저장은 .reset-backup에 보관했습니다."
+                : L"새 게임으로 초기화했습니다. 기존 v7/v6/v5/v4/v3 저장은 그대로 보존했습니다.";
     toastTime = 7;
 }
 
@@ -2538,7 +2528,7 @@ void Game::Buy(int)
 
 void Game::StartRepair(int target)
 {
-    if (target != 201 && target != 100 && target != 101)
+    if (target != 201 && target != 100 && target != 101 && target != 402)
         return;
 
     repairTarget = target;
@@ -2571,6 +2561,11 @@ void Game::FinishRepair()
         }
         next.lamps[target - 100] = true;
     }
+    else if (target == 402 && !state.inWorkshop && !state.rpg.relayFixed)
+    {
+        next.rpg.relayFixed = true;
+        Rpg::AddExperience(next.rpg, 100);
+    }
     else
     {
         repairTarget = -1;
@@ -2582,7 +2577,12 @@ void Game::FinishRepair()
         return;
 
     repairTarget = -1;
-    if (target == 201)
+    if (target == 402)
+    {
+        Say(L"중계 장치 복구",
+            L"끊어진 접점을 잇자 장치가 안정됐다. 기상 변화 기록과 외부 조작 흔적이 남아 있다. 경험치 100 획득. 리아에게 발견한 사실을 직접 전할 수 있다.");
+    }
+    else if (target == 201)
     {
         clientArrivalTime = 0;
         Say(L"작업대 수리 완료",
@@ -2601,7 +2601,9 @@ void Game::DrawRepairHud(Renderer& r)
     r.Panel(335, 235, 930, 430, Ink);
     r.Text(375,
         265,
-        repairTarget == 201 ? L"작업대 · 공명 접점 조절" : L"순찰등 · 공명 접점 조절",
+        repairTarget == 201   ? L"작업대 · 공명 접점 조절"
+        : repairTarget == 402 ? L"중계 장치 · 공명 접점 조절"
+                              : L"순찰등 · 공명 접점 조절",
         30,
         Gold,
         850);
@@ -2638,4 +2640,302 @@ void Game::DrawRepairHud(Renderer& r)
         19,
         Teal,
         850);
+}
+
+void Game::PrepareAssets(Renderer& r, const std::function<void()>& refresh)
+{
+    r.BeginPreparation(refresh);
+    DrawWorkshop(r);
+    Workshop::DrawResidence(r);
+    DrawWorld(r);
+    world.PrepareAssets(r);
+    auto runtime = enemies;
+    for (auto& enemy : enemies)
+        enemy.hitFlash = 0;
+    DrawRpg(r);
+    for (auto& enemy : enemies)
+        enemy.hitFlash = .1f;
+    DrawRpg(r);
+    enemies = runtime;
+    for (int i = 0; i < 49; ++i)
+    {
+        world.Update(state.player);
+        refresh();
+    }
+    r.EndPreparation();
+}
+
+void Game::UpdatePlayer(float dt)
+{
+    if (paused || journal || !dialogue.empty() || shop >= 0 || repairTarget >= 0)
+        return;
+    // Camera-relative controls: W moves toward screen-top, D toward screen-right.
+    float horizontal = float(keys['d']) - float(keys['a']),
+          vertical = float(keys['w']) - float(keys['s']);
+    Vec3 direction = Normalize(Vec3(horizontal - vertical, 0, -horizontal - vertical));
+    moving = Length(direction) > 0;
+    float speed = running ? 6.0f : 3.5f;
+    if (moving)
+    {
+        Vec3 previousPosition = state.player;
+        facing = direction;
+        Vec3 next = state.player + Vec3(direction.x * speed * dt, 0, 0);
+        if (state.inWorkshop)
+            next.y = Workshop::Height(next, state.player.y);
+        if (std::abs(next.y - state.player.y) < .25f && CanStand(next, state.inWorkshop))
+            state.player = next;
+        next = state.player + Vec3(0, 0, direction.z * speed * dt);
+        if (state.inWorkshop)
+            next.y = Workshop::Height(next, state.player.y);
+        if (std::abs(next.y - state.player.y) < .25f && CanStand(next, state.inWorkshop))
+            state.player = next;
+        float distance = GroundDistance(previousPosition, state.player);
+        walkCycle += distance * 5.0f;
+        if (distance < 0.0001f)
+            moving = false;
+        if (!state.inWorkshop && distance > 0)
+        {
+            footstepDistance += distance;
+            if (footstepDistance > 0.6283185f)
+            {
+                footstepDistance = 0;
+                bool soil = !Town::IsPaved(state.player);
+                for (float z : OpenWorld::BridgeSites())
+                    if (std::abs(state.player.z - z) < 1.8f &&
+                        std::abs(state.player.x - OpenWorld::StreamX(z)) < 4.5f)
+                        soil = false;
+                if (soil && footsteps.size() < 20)
+                {
+                    float seed = float(++footstepIndex) * 2.399963f;
+                    Vec3 side(-direction.z, 0, direction.x);
+                    Vec3 origin =
+                        state.player - direction * .12f + side * (footstepIndex % 2 ? .12f : -.12f);
+                    origin.y = .07f;
+                    footsteps.push_back({origin,
+                        direction * (-.16f) +
+                            Vec3(std::sin(seed) * .09f, .10f, std::cos(seed) * .09f),
+                        .42f,
+                        seed});
+                }
+            }
+        }
+        if (state.inWorkshop && state.tutorialStage == 0)
+        {
+            walkedDistance += GroundDistance(previousPosition, state.player);
+            if (walkedDistance >= 1.2f)
+            {
+                TutorialState next = state;
+                next.tutorialStage = 1;
+                if (Commit(next))
+                {
+                    toast = TutorialObjective();
+                    toastTime = 6;
+                }
+            }
+        }
+    }
+
+    Vec3 desired = state.player + Vec3(0, 0.6f, 0);
+    camera = camera + (desired - camera) * (1 - std::exp(-7 * dt));
+}
+
+void Game::UpdateVillager(size_t index, float dt)
+{
+    if (paused || journal || !dialogue.empty() || shop >= 0 || repairTarget >= 0)
+        return;
+    auto& v = villagers[index];
+    if (index == 0)
+    {
+        riaMoving = false;
+        if (state.villageEntered && state.riaPhase == 1)
+        {
+            Vec3 delta = RiaRoute[state.riaWaypoint] - state.riaPosition;
+            float distance = Length(delta);
+            if (distance < 0.12f)
+            {
+                if (state.riaWaypoint < 3)
+                    ++state.riaWaypoint;
+                else
+                {
+                    TutorialState next = state;
+                    next.riaPhase = 2;
+                    next.riaWaypoint = 4;
+                    next.riaPosition = RiaRoute[3];
+                    Commit(next);
+                }
+            }
+            else
+            {
+                Vec3 candidate =
+                    state.riaPosition + Normalize(delta) * (std::min)(distance, dt * 2.0f);
+                if (CanStand(candidate, false))
+                {
+                    state.riaPosition = candidate;
+                    riaMoving = true;
+                    riaStride += dt * 6;
+                }
+            }
+        }
+    }
+    v.moving = false;
+    if (v.interactive)
+    {
+        if (&v == &villagers[0])
+        {
+            v.behavior =
+                NpcBehavior::Evaluate(v.role, state.hour, state.introductionDone, state.riaPhase);
+            v.behaviorReady = true;
+            return;
+        }
+        auto plan =
+            NpcBehavior::Evaluate(v.role, state.hour, state.introductionDone, state.riaPhase);
+        bool changed = !v.behaviorReady ||
+                       Length(plan.destination - v.behavior.destination) > .1f ||
+                       plan.activity != v.behavior.activity || plan.inside != v.behavior.inside;
+        if (changed)
+        {
+            v.behavior = plan;
+            v.behaviorReady = true;
+            v.path.clear();
+            v.pathStop = 0;
+            v.pause = 0;
+        }
+        float remaining = GroundDistance(v.position, plan.destination);
+        v.inside = plan.inside && remaining < .4f;
+        if (remaining < .35f && plan.activity != NpcBehavior::Activity::Patrol)
+            return;
+        if (v.pause > 0)
+        {
+            v.pause -= dt;
+            return;
+        }
+        if (v.pathStop >= v.path.size())
+        {
+            if (plannedPath)
+                return;
+            plannedPath = true;
+            v.pathStop = 0;
+            Vec3 goal = plan.destination;
+            if (remaining < .35f && plan.activity == NpcBehavior::Activity::Patrol)
+            {
+                ++v.routineStop;
+                goal = std::abs(goal.z) > Town::Wall - 12
+                           ? goal + Vec3(v.routineStop % 2 ? 8.0f : 0, 0, 0)
+                           : goal + Vec3(0, 0, v.routineStop % 2 ? 8.0f : 0);
+            }
+            if (!FindPath(v.position, goal, v.path))
+                v.pause = 5;
+        }
+        if (v.pathStop < v.path.size())
+        {
+            Vec3 delta = v.path[v.pathStop] - v.position;
+            float distance = Length(delta);
+            if (distance < .08f)
+                ++v.pathStop;
+            else
+            {
+                Vec3 direction = Normalize(delta),
+                     p = v.position + direction * (std::min)(distance, dt * 1.6f);
+                if (CanStand(p, false) && GroundDistance(p, state.player) > .65f)
+                {
+                    v.position = p;
+                    v.direction = direction;
+                    v.moving = true;
+                    v.stride += dt * 4.8f;
+                }
+            }
+        }
+        return;
+    }
+    if (state.inWorkshop || !v.walks)
+        return;
+    if (v.pause > 0)
+    {
+        v.pause -= dt;
+        return;
+    }
+    if (v.pathStop >= v.path.size())
+    {
+        if (plannedPath)
+            return;
+        plannedPath = true;
+        v.activity = (v.activity + 1) % 4;
+        v.pause = 3.0f + float((&v - &villagers[0]) % 4) * 1.5f;
+        v.routineStop = (v.routineStop + 1) % v.routine.size();
+        v.goal = v.routine[v.routineStop];
+        v.pathStop = 0;
+        if (!FindPath(v.position, v.goal, v.path))
+            v.pause = 8;
+        return;
+    }
+    Vec3 delta = v.path[v.pathStop] - v.position;
+    float distance = Length(delta);
+    if (distance < 0.08f)
+    {
+        ++v.pathStop;
+        return;
+    }
+    Vec3 direction = Normalize(delta),
+         p = v.position + direction * (std::min)(distance, dt * (0.60f + v.phase * 0.005f));
+    if (CanStand(p, false) && GroundDistance(p, state.player) > 0.65f)
+    {
+        v.position = p;
+        v.direction = direction;
+        v.moving = true;
+        v.stride += dt * 2.8f;
+    }
+}
+
+void Game::InitializeScene()
+{
+    scene.Reset();
+    houseActors.clear();
+    treeActors.clear();
+    outdoorScene = scene.Place(scene.Root().Id(), "outdoor", {}, false).Id();
+    indoorScene = scene.Place(scene.Root().Id(), "workshop", {}, false).Id();
+    hudScene = scene.Place(scene.Root().Id(), "hud", {}, false).Id();
+    scene.Place(indoorScene, "residence", {}, false);
+    for (size_t i = 0; i < houses.size(); ++i)
+        houseActors.push_back(scene
+                .Place(outdoorScene,
+                    "building_" + std::to_string(i),
+                    {houses[i].center, 0, 1},
+                    false)
+                .Id());
+    for (size_t i = 0; i < trees.size(); ++i)
+        treeActors.push_back(
+            scene.Place(outdoorScene, "tree_" + std::to_string(i), {trees[i], 0, 1}, false).Id());
+    scene.Place(scene.Root().Id(), "simulation", {}, false)
+        .SetUpdate(
+            [this](float dt)
+            {
+                UpdateSimulation(dt);
+            });
+    entityScene = scene.Place(scene.Root().Id(), "entities", {}, false).Id();
+    for (int id = 0; id < 8; ++id)
+    {
+        auto& actor = scene.Place(entityScene,
+            "enemy_" + std::to_string(id),
+            {enemies[id].position, 0, 1},
+            false);
+        enemyActors[id] = actor.Id();
+        actor.SetUpdate(
+            [this, id](float dt)
+            {
+                UpdateEnemy(id, dt);
+            });
+    }
+    scene.Place(entityScene, "player", {state.player, 0, 1}, false)
+        .SetUpdate(
+            [this](float dt)
+            {
+                UpdatePlayer(dt);
+            });
+    for (size_t i = 0; i < villagers.size(); ++i)
+        scene.Place(entityScene, "npc_" + std::to_string(i), {villagers[i].position, 0, 1}, false)
+            .SetUpdate(
+                [this, i](float dt)
+                {
+                    UpdateVillager(i, dt);
+                });
 }

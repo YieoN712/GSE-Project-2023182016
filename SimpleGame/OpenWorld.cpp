@@ -3,6 +3,7 @@
 #include "Renderer.h"
 #include "Town.h"
 #include <cstdint>
+#include <algorithm>
 
 namespace
 {
@@ -38,10 +39,16 @@ float OpenWorld::StreamWidth(float z)
     return 2.3f + .45f * std::sin(z * .11f) + .25f * std::sin(z * .037f + 1.3f);
 }
 
+const std::vector<float>& OpenWorld::BridgeSites()
+{
+    static const std::vector<float> sites = {-120, -90, -60, -30, 0, 30, 60, 90, 120};
+    return sites;
+}
+
 float OpenWorld::BridgeDistance(Vec3 p)
 {
     float distance = 1000000;
-    for (float z : {-60.0f, -30.0f, 0.0f, 30.0f, 60.0f})
+    for (float z : BridgeSites())
     {
         float x = std::abs(p.x - StreamX(z)) - 4.25f, d = std::abs(p.z - z) - 1.8f;
         float outside = Length(Vec3((std::max)(x, 0.0f), 0, (std::max)(d, 0.0f)));
@@ -52,10 +59,10 @@ float OpenWorld::BridgeDistance(Vec3 p)
 
 bool OpenWorld::IsWater(const Vec3& p)
 {
-    if (p.z < -88 || p.z > 88)
+    if (p.z < -(Town::Wall + 10) || p.z > Town::Wall + 10)
         return false;
     bool bridge = false;
-    for (float z : {-60.0f, -30.0f, 0.0f, 30.0f, 60.0f})
+    for (float z : BridgeSites())
         if (std::abs(p.z - z) < 1.35f)
             bridge = true;
     return !bridge && std::abs(p.x - StreamX(p.z)) < StreamWidth(p.z) + .32f;
@@ -63,10 +70,10 @@ bool OpenWorld::IsWater(const Vec3& p)
 
 float OpenWorld::TrailDistance(const Vec3& p)
 {
-    float north = std::abs(p.x - std::sin((p.z + 75) * 0.035f) * 7);
-    float west = std::abs(p.x + 86 - std::sin(p.z * 0.03f) * 7);
-    float crossing = std::abs(p.z + 94 - std::sin(p.x * 0.045f) * 9);
-    float deep = std::abs(p.z + 112 - std::sin(p.x * 0.02f) * 13);
+    float north = std::abs(p.x - std::sin((p.z + Town::Wall + 1) * 0.035f) * 7);
+    float west = std::abs(p.x + Town::Wall + 12 - std::sin(p.z * 0.03f) * 7);
+    float crossing = std::abs(p.z + Town::Wall + 20 - std::sin(p.x * 0.045f) * 9);
+    float deep = std::abs(p.z + Town::Wall + 38 - std::sin(p.x * 0.02f) * 13);
     return (std::min)((std::min)(north, west), (std::min)(crossing, deep));
 }
 
@@ -75,30 +82,50 @@ bool OpenWorld::NearestClearing(const Vec3& p, std::pair<int, int>& id, Vec3& ce
     int x = int(std::floor(p.x / 72)), z = int(std::floor(p.z / 72));
     center = Vec3(x * 72.0f + 36, 0, z * 72.0f + 36);
     id = {x, z};
-    return !(std::abs(center.x) < 78 && std::abs(center.z) < 78) && Distance(p, center) < 4.0f;
+    return !(std::abs(center.x) < Town::Wall + 4 && std::abs(center.z) < Town::Wall + 4) &&
+           Distance(p, center) < 4.0f;
 }
 
-bool OpenWorld::ObjectAt(int x, int z, ForestObject& o)
+void OpenWorld::SetSeed(unsigned int value)
+{
+    if (worldSeed == value)
+        return;
+    worldSeed = value;
+    chunks.clear();
+    lastX = lastZ = 100000;
+}
+
+bool OpenWorld::ObjectAt(int x, int z, ForestObject& o) const
 {
     uint32_t seed = Seed(x, z);
+    if (worldSeed != 2023182016u)
+        seed ^= Seed(int(worldSeed & 65535u), int(worldSeed >> 16));
     if (seed % 100 < 45)
         return false;
-    o.position = Vec3(x * 4.0f + Random(seed) * 3.8f, 0, z * 4.0f + Random(seed >> 8) * 3.8f);
-    if (std::abs(o.position.x) < 78 && std::abs(o.position.z) < 78)
+    o.position =
+        Vec3(x * 4.0f + 1.2f + Random(seed) * 1.6f, 0, z * 4.0f + 1.2f + Random(seed >> 8) * 1.6f);
+    if (std::abs(o.position.x) < Town::Wall + 4 && std::abs(o.position.z) < Town::Wall + 4)
+        return false;
+    if (Town::ReservedScenery(o.position))
+        return false;
+    if (Distance(o.position, Vec3(-8, 0, -(Town::Wall + 42))) < 8)
         return false;
     o.kind = int((seed >> 20) % 10);
     o.size = 1.15f + Random(seed >> 4) * .65f;
+    if (o.kind == 0)
+        o.size = .8f + Random(seed >> 4) * .2f;
     if (o.kind >= 2)
         o.size *= .90f; // Reduce forest trees, not rocks or village trees.
     float width = (1.3f + float(o.kind % 3) * .40f) * o.size;
     o.radius = o.kind >= 2 ? width * 1.7f : o.kind == 0 ? o.size * .75f : .9f;
-    bool nearTown = std::abs(o.position.x) < 82 && std::abs(o.position.z) < 82;
-    if (Distance(o.position, Vec3(55, 0, 6)) < 6.0f ||
+    bool nearTown =
+        std::abs(o.position.x) < Town::Wall + 8 && std::abs(o.position.z) < Town::Wall + 8;
+    if (Distance(o.position, Town::Landmark(5).center) < 6.0f ||
         TrailDistance(o.position) < (2.6f + o.radius) * 1.1f ||
         (nearTown && Town::RoadDistance(o.position) < o.radius + .45f))
         return false;
-    if (std::abs(o.position.z) < 90 && std::abs(o.position.x - StreamX(o.position.z)) <
-                                           StreamWidth(o.position.z) + o.radius + .55f)
+    if (std::abs(o.position.z) < Town::Wall + 12 && std::abs(o.position.x - StreamX(o.position.z)) <
+                                                        StreamWidth(o.position.z) + o.radius + .55f)
         return false;
     std::pair<int, int> id;
     Vec3 clearing;
@@ -110,7 +137,7 @@ bool OpenWorld::ObjectAt(int x, int z, ForestObject& o)
 void OpenWorld::Update(const Vec3& p)
 {
     int cx = int(std::floor(p.x / 24)), cz = int(std::floor(p.z / 24));
-    if (cx == lastX && cz == lastZ && !chunks.empty())
+    if (cx == lastX && cz == lastZ && chunks.size() == 49)
         return;
     lastX = cx;
     lastZ = cz;
@@ -121,22 +148,34 @@ void OpenWorld::Update(const Vec3& p)
         else
             ++it;
     }
+    // Nearest chunks first; one chunk per simulation step bounds streaming work.
+    std::vector<std::pair<int, int>> pending;
     for (int z = cz - 3; z <= cz + 3; ++z)
         for (int x = cx - 3; x <= cx + 3; ++x)
+            if (chunks.find({x, z}) == chunks.end())
+                pending.emplace_back(x, z);
+    if (pending.empty())
+        return;
+    auto key = *std::min_element(pending.begin(),
+        pending.end(),
+        [&](auto a, auto b)
         {
-            auto key = std::make_pair(x, z);
-            if (chunks.find(key) != chunks.end())
-                continue;
-            std::vector<ForestObject> objects;
-            for (int iz = z * 6; iz < (z + 1) * 6; ++iz)
-                for (int ix = x * 6; ix < (x + 1) * 6; ++ix)
-                {
-                    ForestObject o;
-                    if (ObjectAt(ix, iz, o))
-                        objects.push_back(o);
-                }
-            chunks.emplace(key, std::move(objects));
+            auto distance = [&](auto q)
+            {
+                return (q.first - cx) * (q.first - cx) + (q.second - cz) * (q.second - cz);
+            };
+            return distance(a) < distance(b);
+        });
+    std::vector<ForestObject> objects;
+    objects.reserve(36);
+    for (int iz = key.second * 6; iz < (key.second + 1) * 6; ++iz)
+        for (int ix = key.first * 6; ix < (key.first + 1) * 6; ++ix)
+        {
+            ForestObject o;
+            if (ObjectAt(ix, iz, o))
+                objects.push_back(o);
         }
+    chunks.emplace(key, std::move(objects));
 }
 
 bool OpenWorld::CanStand(const Vec3& p) const
@@ -144,7 +183,7 @@ bool OpenWorld::CanStand(const Vec3& p) const
     if (!std::isfinite(p.x) || !std::isfinite(p.z) || std::abs(p.x) > 1000000 ||
         std::abs(p.z) > 1000000 || IsWater(p))
         return false;
-    if (std::abs(p.x) < 76 && std::abs(p.z) < 76)
+    if (std::abs(p.x) < Town::Wall + 2 && std::abs(p.z) < Town::Wall + 2)
         return true;
     int x = int(std::floor(p.x / 4)), z = int(std::floor(p.z / 4));
     for (int iz = z - 1; iz <= z + 1; ++iz)
@@ -153,7 +192,8 @@ bool OpenWorld::CanStand(const Vec3& p) const
             ForestObject o;
             if (!ObjectAt(ix, iz, o) || o.kind == 1)
                 continue;
-            float radius = o.kind == 0 ? o.size * 0.7f : 0.45f;
+            // Non-overlapping collision disks leave traversable space between all cells.
+            float radius = o.kind == 0 ? 0.65f : 0.45f;
             if (Distance(p, o.position) < radius + 0.32f)
                 return false;
         }
@@ -166,92 +206,23 @@ void OpenWorld::Draw(Renderer& r, const Vec3& player, float time) const
     r.SetSurface(Surface::Grass);
     r.Box(Vec3(cx * 4.0f, -0.18f, cz * 4.0f), Vec3(176, 0.28f, 176), Color(0.25f, 0.30f, 0.20f));
     for (const auto& chunk : chunks)
-        for (const auto& o : chunk.second)
-        {
-            if (!r.Visible(o.position + Vec3(0, 7, 0), 12))
-                continue;
-            Vec3 p = o.position;
-            if (o.kind == 0)
-            {
-                r.SetSurface(Surface::Stone);
-                r.Ellipsoid(p + Vec3(0, 0.35f * o.size, 0),
-                    Vec3(0.65f, 0.45f, 0.55f) * o.size,
-                    Color(0.34f, 0.37f, 0.32f));
-            }
-            else if (o.kind == 1)
-            {
-                r.SetSurface(Surface::Foliage);
-                r.Crown(p + Vec3(0, .35f, 0), Vec3(.65f, .4f, .55f), Color(.30f, .34f, .20f));
-            }
-            else
-            {
-                Vec3 delta = p - player;
-                float height = (5.5f + o.kind * 0.45f) * o.size,
-                      width = (1.3f + float(o.kind % 3) * 0.40f) * o.size;
-                float alpha = delta.x + delta.z > 0 && delta.x + delta.z < height * 1.7f &&
-                                      std::abs(delta.x - delta.z) < width * 2.2f
-                                  ? .22f
-                                  : 1;
-                r.SetSurface(Surface::Bark);
-                r.Cylinder(p,
-                    p + Vec3(0, height * 0.55f, 0),
-                    0.12f * o.size,
-                    Color(0.24f, 0.20f, 0.15f, alpha));
-                if (Distance(p, player) < 22)
-                {
-                    r.Cylinder(p + Vec3(0, height * .32f, 0),
-                        p + Vec3(width * .55f, height * .54f, .15f),
-                        .055f * o.size,
-                        Color(.25f, .21f, .15f, alpha));
-                    r.Cylinder(p + Vec3(0, height * .38f, 0),
-                        p + Vec3(-width * .43f, height * .58f, width * .2f),
-                        .05f * o.size,
-                        Color(.25f, .21f, .15f, alpha));
-                }
-                r.SetSurface(Surface::Foliage);
-                Color leaf(0.15f + (o.kind % 3) * 0.024f,
-                    0.25f + (o.kind % 4) * 0.018f,
-                    0.15f + (o.kind % 2) * 0.05f,
-                    alpha);
-                bool distant = Distance(p, player) > 30;
-                if (o.kind % 3 == 0)
-                {
-                    // Broad crowns, leaning saplings, and layered firs have distinct silhouettes.
-                    if (distant)
-                        r.Ellipsoid(p + Vec3(.2f, height * .72f, 0),
-                            Vec3(width * 1.3f, height * .30f, width),
-                            leaf);
-                    else
-                        r.Crown(p + Vec3(.2f, height * .72f, 0),
-                            Vec3(width * 1.3f, height * .30f, width),
-                            leaf);
-                    if (!distant)
-                        r.Crown(p + Vec3(-width * .6f, height * .63f, width * .3f),
-                            Vec3(width, height * .23f, width * .9f),
-                            leaf);
-                }
-                else
-                {
-                    if (distant)
-                        r.Cone(p + Vec3(0, height * .22f, 0),
-                            width * 1.12f,
-                            height * .78f,
-                            leaf,
-                            10);
-                    else
-                        r.Crown(p + Vec3(0, height * .61f, 0),
-                            Vec3(width * 1.12f, height * .39f, width * 1.12f),
-                            leaf,
-                            true);
-                }
-            }
-        }
+    {
+        ActorScope group(r,
+            "chunk_" + std::to_string(worldSeed) + "_" + std::to_string(chunk.first.first) + "_" +
+                std::to_string(chunk.first.second),
+            Vec3(chunk.first.first * 24.0f, 0, chunk.first.second * 24.0f),
+            true);
+        for (const auto& source : chunk.second)
+            DrawObject(r, source, player);
+    }
     int lx = int(std::floor(player.x / 72)), lz = int(std::floor(player.z / 72));
     for (int z = lz - 1; z <= lz + 1; ++z)
         for (int x = lx - 1; x <= lx + 1; ++x)
         {
             Vec3 p(x * 72.0f + 36, 0, z * 72.0f + 36);
-            if ((std::abs(p.x) < 78 && std::abs(p.z) < 78) || !r.Visible(p, 5))
+            ActorScope clearing(r, "clearing_" + std::to_string(x) + "_" + std::to_string(z), p);
+            if ((std::abs(p.x) < Town::Wall + 4 && std::abs(p.z) < Town::Wall + 4) ||
+                !r.Visible(p, 5))
                 continue;
             r.SetSurface(Surface::Dirt);
             r.Disc(p + Vec3(0, 0.01f, 0), 3.7f, Color(0.33f, 0.28f, 0.20f));
@@ -272,8 +243,9 @@ void OpenWorld::Draw(Renderer& r, const Vec3& player, float time) const
                     Color(.30f, .23f, .16f));
         }
     // Connected asymmetric river ribbons, with continuously advected surface detail.
-    for (int z = -88; z < 88; z += 2)
+    for (int z = -int(Town::Wall + 10); z < int(Town::Wall + 10); z += 2)
     {
+        ActorScope river(r, "river_" + std::to_string(z));
         float a = float(z), b = a + 2, x = StreamX(a), nextX = StreamX(b), w = StreamWidth(a),
               nextW = StreamWidth(b);
         if (!r.Visible(Vec3(x, 0, a), 5))
@@ -299,9 +271,10 @@ void OpenWorld::Draw(Renderer& r, const Vec3& player, float time) const
                 Color(.39f, .42f, .35f));
         }
     }
-    for (float z : {-60.0f, -30.0f, 0.0f, 30.0f, 60.0f})
+    for (float z : BridgeSites())
     {
         float x = StreamX(z);
+        ActorScope bridge(r, "bridge_" + std::to_string(int(z)), Vec3(x, 0, z));
         if (!r.Visible(Vec3(x, 0, z), 6))
             continue;
         r.SetSurface(Surface::Wood);
@@ -321,4 +294,122 @@ void OpenWorld::Draw(Renderer& r, const Vec3& player, float time) const
         }
     }
     r.SetSurface(Surface::Plain);
+}
+
+void OpenWorld::PrepareAssets(Renderer& r) const
+{
+    for (int kind = 0; kind < 10; ++kind)
+        for (int lod = 0; lod < 3; ++lod)
+            DrawObject(r, ForestObject{Vec3(), 1, 1, kind}, Vec3(), lod);
+}
+
+void OpenWorld::DrawObject(Renderer& r, ForestObject o, const Vec3& player, int forcedLod)
+{
+    ActorScope object(r,
+        "object_" + std::to_string(int(std::floor(o.position.x / 4))) + "_" +
+            std::to_string(int(std::floor(o.position.z / 4))),
+        o.position);
+    if (!r.Visible(o.position + Vec3(0, 7, 0), 12))
+        return;
+    float distance = Distance(o.position, player);
+    int lod = forcedLod >= 0 ? forcedLod : distance < 22 ? 0 : distance < 30 ? 1 : 2;
+    Vec3 delta = o.position - player;
+    float fullHeight = (5.5f + o.kind * .45f) * o.size;
+    float fullWidth = (1.3f + float(o.kind % 3) * .4f) * o.size;
+    float opacity = o.kind >= 2 && delta.x + delta.z > 0 && delta.x + delta.z < fullHeight * 1.7f &&
+                            std::abs(delta.x - delta.z) < fullWidth * 2.2f
+                        ? .22f
+                        : 1;
+    if (!r.BeginModel("forest_" + std::to_string(o.kind) + "_" + std::to_string(lod),
+            o.position,
+            o.size,
+            opacity))
+        return;
+    o.position = Vec3();
+    o.size = 1;
+    Vec3 p = o.position;
+    if (o.kind == 0)
+    {
+        r.SetSurface(Surface::Stone);
+        r.Ellipsoid(p + Vec3(0, 0.35f * o.size, 0),
+            Vec3(0.65f, 0.45f, 0.55f) * o.size,
+            Color(0.34f, 0.37f, 0.32f));
+    }
+    else if (o.kind == 1)
+    {
+        r.SetSurface(Surface::Foliage);
+        r.Crown(p + Vec3(0, .35f, 0), Vec3(.65f, .4f, .55f), Color(.30f, .34f, .20f));
+    }
+    else
+    {
+
+        float height = (5.5f + o.kind * 0.45f) * o.size,
+              width = (1.3f + float(o.kind % 3) * 0.40f) * o.size;
+        float alpha = 1;
+        r.SetSurface(Surface::Bark);
+        r.Cylinder(p,
+            p + Vec3(0, height * 0.55f, 0),
+            0.12f * o.size,
+            Color(0.24f, 0.20f, 0.15f, alpha));
+        if (lod == 0)
+        {
+            r.Cylinder(p + Vec3(0, height * .32f, 0),
+                p + Vec3(width * .55f, height * .54f, .15f),
+                .055f * o.size,
+                Color(.25f, .21f, .15f, alpha));
+            r.Cylinder(p + Vec3(0, height * .38f, 0),
+                p + Vec3(-width * .43f, height * .58f, width * .2f),
+                .05f * o.size,
+                Color(.25f, .21f, .15f, alpha));
+        }
+        r.SetSurface(Surface::Foliage);
+        Color leaf(0.15f + (o.kind % 3) * 0.024f,
+            0.25f + (o.kind % 4) * 0.018f,
+            0.15f + (o.kind % 2) * 0.05f,
+            alpha);
+        bool distant = lod == 2;
+        if (o.kind % 3 == 0)
+        {
+            // Broad crowns, leaning saplings, and layered firs have distinct silhouettes.
+            if (distant)
+                r.Ellipsoid(p + Vec3(.2f, height * .72f, 0),
+                    Vec3(width * 1.3f, height * .30f, width),
+                    leaf);
+            else
+                r.Crown(p + Vec3(.2f, height * .72f, 0),
+                    Vec3(width * 1.3f, height * .30f, width),
+                    leaf);
+            if (!distant)
+                r.Crown(p + Vec3(-width * .6f, height * .63f, width * .3f),
+                    Vec3(width, height * .23f, width * .9f),
+                    leaf);
+        }
+        else
+        {
+            if (distant)
+                r.Cone(p + Vec3(0, height * .22f, 0), width * 1.12f, height * .78f, leaf, 10);
+            else
+                r.Crown(p + Vec3(0, height * .61f, 0),
+                    Vec3(width * 1.12f, height * .39f, width * 1.12f),
+                    leaf,
+                    true);
+        }
+    }
+    if (o.kind >= 2 && lod == 0)
+    {
+        r.SetSurface(Surface::FallingLeaf);
+        for (int i = 0; i < 5; ++i)
+        {
+            Vec3 leaf(std::sin(float(i) * 2.4f) * 1.2f,
+                4.5f + i * .2f,
+                std::cos(float(i) * 2.4f) * 1.2f);
+            r.Patch(leaf + Vec3(-.07f, 0, 0),
+                leaf + Vec3(0, .02f, -.13f),
+                leaf + Vec3(.07f, 0, 0),
+                leaf + Vec3(0, -.02f, .13f),
+                Color(.45f, .50f, .22f),
+                float(i) * .7f + o.kind * .31f);
+        }
+    }
+    r.EndModel();
 }

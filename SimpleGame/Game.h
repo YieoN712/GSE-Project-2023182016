@@ -6,9 +6,13 @@
 #include "Town.h"
 #include "NpcBehavior.h"
 #include "RepairMinigame.h"
+#include "Rpg.h"
+#include <array>
 #include <set>
 #include <string>
 #include <vector>
+#include <functional>
+#include "SceneGraph.h"
 
 class Renderer;
 
@@ -33,7 +37,7 @@ struct Villager
 
 struct TutorialState
 {
-    Vec3 player = Vec3(-3.3f, 0, 1.1f);
+    Vec3 player = Vec3(.2f, 3.2f, 1.1f);
     bool inWorkshop = true, introductionDone = false;
 
     // 0 movement, 1 toolbox, 2 workbench, 3 visitor entering, 4 briefing, 5 explore.
@@ -45,18 +49,26 @@ struct TutorialState
     bool clue = false;
 
     int riaPhase = 0, riaWaypoint = 0; // inside / travelling / waiting
-    Vec3 riaPosition = Vec3(-13, 0, 8.8f);
+    Vec3 riaPosition = Town::Arrival();
 
     std::set<std::pair<int, int>> forestDiscoveries;
 
     float hour = 5.5f;
     int coins = 100, bread = 0, herbs = 0;
+    RpgState rpg;
 };
 
 class Game
 {
 public:
     Game();
+
+    SceneGraph& Scene()
+    {
+        return scene;
+    }
+
+    void PrepareAssets(Renderer& renderer, const std::function<void()>& refresh);
     void Update(float dt);
     void Draw(Renderer& renderer);
     void KeyDown(unsigned char key);
@@ -68,6 +80,16 @@ public:
     void SaveManually();
 
 private:
+    void UpdateSimulation(float dt);
+    void InitializeScene();
+    void UpdatePlayer(float dt);
+    void UpdateVillager(size_t index, float dt);
+    void UpdateEnemy(int id, float dt);
+    SceneGraph scene;
+    ActorId outdoorScene = 0, indoorScene = 0, hudScene = 0;
+    ActorId entityScene = 0;
+    std::array<ActorId, 8> enemyActors = {};
+    bool plannedPath = false;
     bool CanStand(const Vec3& p, bool workshop) const;
     int NearestInteraction() const;
     Vec3 InteractionPosition(int id) const;
@@ -93,8 +115,20 @@ private:
     void FinishRepair();
     void DrawRepairHud(Renderer& renderer);
 
+    void ResetCombat();
+    void UpdateCombat(float dt);
+    void Attack();
+    void UseItem(int item);
+    bool InteractRpg(int id);
+    void DrawRpg(Renderer& renderer);
+    void DrawRpgHud(Renderer& renderer);
+    std::array<EnemyRuntime, 8> enemies;
+    float attackCooldown = 0, attackFlash = 0, hurtCooldown = 0;
+
     TutorialState state;
     std::vector<House> houses;
+    std::vector<ActorId> houseActors, treeActors;
+    std::map<std::pair<int, int>, std::vector<size_t>> buildingCells;
     std::vector<Villager> villagers;
     std::vector<Vec3> trees;
     mutable std::vector<signed char> navigationLinks;

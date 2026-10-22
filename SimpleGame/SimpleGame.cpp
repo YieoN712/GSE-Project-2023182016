@@ -148,6 +148,29 @@ int main(int argc, char** argv)
         return 1;
     }
     game = std::make_unique<Game>();
+    SceneGraph loadingScene;
+    auto lastLoadingFrame = Clock::now() - std::chrono::seconds(1);
+    auto showLoading = [&]
+    {
+        auto now = Clock::now();
+        if (std::chrono::duration<double>(now - lastLoadingFrame).count() < .05)
+            return;
+        lastLoadingFrame = now;
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glClearColor(.055f, .065f, .075f, 1);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        loadingScene.BeginFrame();
+        renderer->BeginHud();
+        renderer->BeginScene(loadingScene, loadingScene.Root().Id());
+        renderer->Text(540, 400, L"에른하임을 준비하고 있습니다", 30, Color(.9f, .82f, .65f));
+        renderer->Text(540, 455, L"잠시 후 여정을 시작합니다.", 20, Color(.65f, .69f, .70f));
+        renderer->EndScene();
+        renderer->EndHud();
+        loadingScene.EndFrame();
+        glutSwapBuffers();
+    };
+    showLoading();
+    game->PrepareAssets(*renderer, showLoading);
     glEnable(GL_MULTISAMPLE);
     glutIgnoreKeyRepeat(1);
     glutDisplayFunc(RenderScene);

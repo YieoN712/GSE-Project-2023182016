@@ -162,6 +162,12 @@
     <Text Include="ReadMe.txt" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Actor.h" />
+    <ClInclude Include="SceneGraph.h" />
+    <ClInclude Include="TownLayoutData.h" />
+    <ClInclude Include="Rpg.h" />
+    <ClInclude Include="Workshop.h" />
+    <ClInclude Include="ModelCache.h" />
     <ClInclude Include="RepairMinigame.h" />
     <ClInclude Include="Town.h" />
     <ClInclude Include="NpcBehavior.h" />
@@ -174,8 +180,15 @@
     <ClInclude Include="targetver.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Actor.cpp" />
+    <ClCompile Include="SceneGraph.cpp" />
+    <ClCompile Include="Rpg.cpp" />
+    <ClCompile Include="Workshop.cpp" />
+    <ClCompile Include="ModelCache.cpp" />
+    <ClCompile Include="GameRpg.cpp" />
     <ClCompile Include="RepairMinigame.cpp" />
     <ClCompile Include="Town.cpp" />
+    <ClCompile Include="TownArchitecture.cpp" />
     <ClCompile Include="NpcBehavior.cpp" />
     <ClCompile Include="Characters.cpp" />
     <ClCompile Include="OpenWorld.cpp" />

@@ -1,10 +1,28 @@
 #pragma once
 #include "Dependencies/glew.h"
 #include "Math3D.h"
+#include "ModelCache.h"
 #include <string>
 #include <vector>
 #include <map>
 #include <chrono>
+#include <functional>
+#include "SceneGraph.h"
+
+class Renderer;
+
+class ActorScope
+{
+public:
+    ActorScope(Renderer& renderer, const std::string& name, Vec3 position = {}, bool group = false);
+    ~ActorScope();
+    ActorScope(const ActorScope&) = delete;
+    ActorScope& operator=(const ActorScope&) = delete;
+
+private:
+    Renderer& renderer;
+    bool opened;
+};
 
 // Geometry and UI only: quest/state/persistence belong to Game.
 enum class Surface
@@ -22,7 +40,11 @@ enum class Surface
     Slate,
     Cobble,
     GrassBlade,
-    Bark
+    Bark,
+    FallingLeaf,
+    FountainWater,
+    Brick,
+    Steam
 };
 
 class Renderer
@@ -54,6 +76,11 @@ public:
         frameTime = seconds;
     }
 
+    void SetTownBoundary(float extent)
+    {
+        townBoundary = extent;
+    }
+
     bool Visible(const Vec3& center, float radius = 2) const;
     std::wstring Diagnostics() const;
 
@@ -81,13 +108,32 @@ public:
     void Disc(const Vec3& center, float radius, Color color, float glow = 0);
     void Ring(const Vec3& center, float radius, float thickness, Color color, float glow = 0);
 
-    void Patch(Vec3 a, Vec3 b, Vec3 c, Vec3 d, Color color)
+    void Patch(Vec3 a, Vec3 b, Vec3 c, Vec3 d, Color color, float glow = 0)
     {
-        Quad(a, b, c, d, color);
+        ActorScope object(*this, "", a);
+        Quad(a, b, c, d, color, glow);
     }
 
     void Crown(Vec3 center, Vec3 radii, Color color, bool conifer = false);
     void GrassTuft(Vec3 base, float height, Color color, float angle);
+    bool BeginModel(const std::string& key,
+        Vec3 position,
+        float scale = 1,
+        float alpha = 1,
+        float yaw = 0);
+    void EndModel();
+    void BeginPreparation(const std::function<void()>& refresh);
+    void EndPreparation();
+    void BeginScene(SceneGraph& graph, ActorId root);
+    void EndScene();
+    bool BeginActor(const std::string& name, Vec3 position = {}, bool group = false);
+    void EndActor();
+
+    bool IsPreparing() const
+    {
+        return preparingAssets;
+    }
+
     void EndWorld();
     void BeginHud();
     void Panel(float x, float y, float width, float height, Color color);
@@ -100,12 +146,7 @@ public:
     void EndHud();
 
 private:
-    struct Vertex
-    {
-        Vec3 position, normal;
-        Color color;
-        float glow, surface;
-    };
+    using Vertex = ModelVertex;
 
     struct UiVertex
     {
@@ -116,6 +157,7 @@ private:
     {
         GLuint texture = 0;
         int width = 0, height = 0;
+        size_t lastUsed = 0;
     };
 
     void Triangle(Vec3 a, Vec3 b, Vec3 c, Color color, float glow = 0);
@@ -133,7 +175,7 @@ private:
     GLint viewLocation = -1, lightLocation = -1, lightColorLocation = -1, targetLocation = -1;
     GLint interiorLocation = -1;
     float currentSurface = 0;
-    float frameTime = 0;
+    float frameTime = 0, townBoundary = 148;
     Vec3 viewTarget;
     float viewHalfHeight = 12, viewAspect = 1;
     std::chrono::steady_clock::time_point frameStart;
@@ -152,5 +194,26 @@ private:
     static const int ShadowSize = 1024;
     GLint uiColorLocation = -1, uiTexturedLocation = -1;
     std::vector<Vertex> vertices;
+    ModelCache modelCache;
+    bool recordingModel = false;
+    bool preparingAssets = false;
+    std::function<void()> preparationRefresh;
+    size_t modelStart = 0;
+    std::string modelKey;
+    Vec3 modelPosition;
+    float modelScale = 1, modelAlpha = 1, modelYaw = 0;
     std::map<std::wstring, TextTexture> textCache;
+    size_t textUseCounter = 0;
+
+    struct ActorCapture
+    {
+        ActorId id;
+        size_t start, serial = 0;
+        bool group;
+    };
+
+    SceneGraph* scene = nullptr;
+    std::vector<ActorCapture> actorStack;
+    bool modelOwnsActor = false;
+    bool hudPass = false;
 };

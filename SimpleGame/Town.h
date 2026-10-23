@@ -27,6 +27,18 @@ namespace Town
     void DrawOutskirts(Renderer& r);
     bool ReservedScenery(Vec3 point);
     bool SceneryBlocked(Vec3 point);
+    void DrawVehicle(Renderer& r, Vec3 position, float yaw);
+
+    struct StreetLamp
+    {
+        Vec3 position;
+        bool ornate;
+        int repair;
+    };
+
+    const std::vector<StreetLamp>& StreetLamps();
+    bool LampBlocked(Vec3 point);
+    void DrawStreetLamps(Renderer& r, bool westRepaired, bool eastRepaired);
 
     struct Road
     {
@@ -34,9 +46,10 @@ namespace Town
         bool dirt;
         float yaw = 0;
         Vec3 right, forward;
+        std::vector<Vec3> surface;
     };
 
-    constexpr float Half = 146, Wall = 148, Plaza = 18;
+    constexpr float Half = 146, Wall = 148, Plaza = 18, FountainRadius = 5.2f;
     Vec3 Rotate(Vec3 p, float yaw);
     Vec3 Local(const House& house, Vec3 point);
     bool BuildingBlocked(const House& house, Vec3 point, float margin = .32f);

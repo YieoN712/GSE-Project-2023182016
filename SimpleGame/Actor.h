@@ -77,6 +77,8 @@ public:
     void SetVisible(bool value)
     {
         visible = value;
+        if (transformChanged)
+            transformChanged();
     }
 
     void SetUpdate(std::function<void(float)> callback)

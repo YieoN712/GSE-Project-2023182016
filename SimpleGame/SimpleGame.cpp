@@ -147,7 +147,6 @@ int main(int argc, char** argv)
         glutDestroyWindow(glutGetWindow());
         return 1;
     }
-    game = std::make_unique<Game>();
     SceneGraph loadingScene;
     auto lastLoadingFrame = Clock::now() - std::chrono::seconds(1);
     auto showLoading = [&]
@@ -170,6 +169,7 @@ int main(int argc, char** argv)
         glutSwapBuffers();
     };
     showLoading();
+    game = std::make_unique<Game>();
     game->PrepareAssets(*renderer, showLoading);
     glEnable(GL_MULTISAMPLE);
     glutIgnoreKeyRepeat(1);

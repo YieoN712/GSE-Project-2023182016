@@ -294,6 +294,10 @@ void SceneGraph::GatherNode(ActorId id,
 
 void SceneGraph::Gather(std::vector<ModelVertex>& vertices)
 {
+    // With default placements every actor's world/source transform is identical.
+    // All visibility/activation edits invalidate this path, so no filtering is bypassed.
+    if (!transformOverrides)
+        return;
     gathered.clear();
     if (gathered.capacity() < vertices.size())
         gathered.reserve(vertices.capacity());

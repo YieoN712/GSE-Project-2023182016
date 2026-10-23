@@ -31,7 +31,7 @@ namespace
 
 float OpenWorld::StreamX(float z)
 {
-    return 48 + 1.6f * std::sin(z * .055f) + .85f * std::sin(z * .17f + 1);
+    return 122 + 1.6f * std::sin(z * .055f) + .85f * std::sin(z * .17f + 1);
 }
 
 float OpenWorld::StreamWidth(float z)
@@ -41,8 +41,13 @@ float OpenWorld::StreamWidth(float z)
 
 const std::vector<float>& OpenWorld::BridgeSites()
 {
-    static const std::vector<float> sites = {-120, -90, -60, -30, 0, 30, 60, 90, 120};
+    static const std::vector<float> sites = {-110, -64, -24, 0, 36, 76, 112, 176, 200};
     return sites;
+}
+
+float OpenWorld::BridgeHalfWidth(float z)
+{
+    return z == -64 || z == 0 || z == 76 ? 6.0f : 2.0f;
 }
 
 float OpenWorld::BridgeDistance(Vec3 p)
@@ -50,7 +55,7 @@ float OpenWorld::BridgeDistance(Vec3 p)
     float distance = 1000000;
     for (float z : BridgeSites())
     {
-        float x = std::abs(p.x - StreamX(z)) - 4.25f, d = std::abs(p.z - z) - 1.8f;
+        float x = std::abs(p.x - StreamX(z)) - 4.25f, d = std::abs(p.z - z) - BridgeHalfWidth(z);
         float outside = Length(Vec3((std::max)(x, 0.0f), 0, (std::max)(d, 0.0f)));
         distance = (std::min)(distance, outside + (std::min)((std::max)(x, d), 0.0f));
     }
@@ -59,11 +64,11 @@ float OpenWorld::BridgeDistance(Vec3 p)
 
 bool OpenWorld::IsWater(const Vec3& p)
 {
-    if (p.z < -(Town::Wall + 10) || p.z > Town::Wall + 10)
+    if (p.z < -(Town::Wall + 64) || p.z > Town::Wall + 64)
         return false;
     bool bridge = false;
     for (float z : BridgeSites())
-        if (std::abs(p.z - z) < 1.35f)
+        if (std::abs(p.z - z) < BridgeHalfWidth(z) - .32f)
             bridge = true;
     return !bridge && std::abs(p.x - StreamX(p.z)) < StreamWidth(p.z) + .32f;
 }
@@ -119,12 +124,12 @@ bool OpenWorld::ObjectAt(int x, int z, ForestObject& o) const
     float width = (1.3f + float(o.kind % 3) * .40f) * o.size;
     o.radius = o.kind >= 2 ? width * 1.7f : o.kind == 0 ? o.size * .75f : .9f;
     bool nearTown =
-        std::abs(o.position.x) < Town::Wall + 8 && std::abs(o.position.z) < Town::Wall + 8;
+        std::abs(o.position.x) < Town::Wall + 80 && std::abs(o.position.z) < Town::Wall + 80;
     if (Distance(o.position, Town::Landmark(5).center) < 6.0f ||
         TrailDistance(o.position) < (2.6f + o.radius) * 1.1f ||
         (nearTown && Town::RoadDistance(o.position) < o.radius + .45f))
         return false;
-    if (std::abs(o.position.z) < Town::Wall + 12 && std::abs(o.position.x - StreamX(o.position.z)) <
+    if (std::abs(o.position.z) < Town::Wall + 64 && std::abs(o.position.x - StreamX(o.position.z)) <
                                                         StreamWidth(o.position.z) + o.radius + .55f)
         return false;
     std::pair<int, int> id;
@@ -243,7 +248,7 @@ void OpenWorld::Draw(Renderer& r, const Vec3& player, float time) const
                     Color(.30f, .23f, .16f));
         }
     // Connected asymmetric river ribbons, with continuously advected surface detail.
-    for (int z = -int(Town::Wall + 10); z < int(Town::Wall + 10); z += 2)
+    for (int z = -int(Town::Wall + 64); z < int(Town::Wall + 64); z += 2)
     {
         ActorScope river(r, "river_" + std::to_string(z));
         float a = float(z), b = a + 2, x = StreamX(a), nextX = StreamX(b), w = StreamWidth(a),
@@ -279,16 +284,18 @@ void OpenWorld::Draw(Renderer& r, const Vec3& player, float time) const
             continue;
         r.SetSurface(Surface::Wood);
         for (int i = -8; i <= 8; ++i)
-            r.Box(Vec3(x + i * .5f, .0625f, z), Vec3(.46f, .035f, 3.5f), Color(.35f, .27f, .18f));
+            r.Box(Vec3(x + i * .5f, .0625f, z),
+                Vec3(.5f, .035f, BridgeHalfWidth(z) * 2),
+                Color(.35f, .27f, .18f));
         for (int side = -1; side <= 1; side += 2)
         {
-            r.Cylinder(Vec3(x - 4, .85f, z + side * 1.7f),
-                Vec3(x + 4, .85f, z + side * 1.7f),
+            r.Cylinder(Vec3(x - 4, .85f, z + side * (BridgeHalfWidth(z) - .1f)),
+                Vec3(x + 4, .85f, z + side * (BridgeHalfWidth(z) - .1f)),
                 .05f,
                 Color(.28f, .22f, .15f));
             for (int i = -4; i <= 4; i += 2)
-                r.Cylinder(Vec3(x + i, 0, z + side * 1.7f),
-                    Vec3(x + i, .9f, z + side * 1.7f),
+                r.Cylinder(Vec3(x + i, 0, z + side * (BridgeHalfWidth(z) - .1f)),
+                    Vec3(x + i, .9f, z + side * (BridgeHalfWidth(z) - .1f)),
                     .06f,
                     Color(.28f, .22f, .15f));
         }

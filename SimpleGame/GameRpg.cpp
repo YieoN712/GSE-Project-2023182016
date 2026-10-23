@@ -90,14 +90,25 @@ void Game::UpdateCombat(float dt)
 bool Game::InteractRpg(int id)
 {
     TutorialState next = state;
-    if (id == 0 && state.completed)
+    if (id == 410 && state.completed && state.inWorkshop && storyClientArrival >= 1)
     {
         if (!state.rpg.chapterAccepted)
         {
             next.rpg.chapterAccepted = true;
             if (Commit(next))
-                Say(L"리아 · 메인 1장: 숲의 중계 장치",
-                    L"북문 너머 중계 장치를 살펴봐 줄래? 숲길의 기록은 원하는 순서로 확인해도 좋아. 이미 살펴봤다면 그 사실을 그대로 이야기해 줘.\n\n숲의 짐승과 고장 난 순찰기는 공격 전에 붉은 원을 드러내. WASD로 피하고 J로 공구를 휘둘러. 전투는 필수가 아니야. 장치를 복구하면 내게 돌아와 줘.");
+            {
+                std::wstring prior =
+                    state.rpg.relayFixed
+                        ? L"이미 중계 장치를 손보셨다고요? 그 덕분에 계기판이 잠잠해졌군요. 현장에서 보신 것을 알려 주세요. 같은 작업을 다시 하실 필요는 없습니다."
+                    : state.rpg.records
+                        ? L"숲에서 남긴 기록도 가져오셨군요. 처음부터 다시 조사하실 필요는 없어요. 중계 장치의 접점 상태를 확인해 주시겠어요?"
+                        : L"북문 너머 중계 장치를 확인해 주시겠어요? 등불을 고치신 접점 조절법이면 될 겁니다. 숲길의 깨진 등잔과 결정도 눈에 띄면 기록해 주세요.";
+                Say(L"중계소 관리인 · 뜻밖의 방문",
+                    L"실례합니다. 광장의 불빛을 고쳤다는 분이 여기 계신다고 들었습니다. 저는 북쪽 중계소를 돌보는 사람입니다."
+                    L"\n\n어젯밤 기압이 급히 바뀐 뒤부터 계기가 흔들립니다. 그런데 멈춘 종과 같은 박자로 진동해서요. 누가 조정한 흔적인지도 확인하고 싶습니다.\n\n" +
+                        prior +
+                        L"\n\n당장 퍼지는 이상은 없어 보이니 준비하고 가셔도 됩니다. 숲의 짐승과 고장 난 순찰기는 붉은 예고를 보고 피하세요. 싸움을 피해서 장치만 살펴도 됩니다. 저는 정비소에서 기다리겠습니다.");
+            }
         }
         else if (state.rpg.relayFixed && !state.rpg.chapterReported)
         {
@@ -105,14 +116,15 @@ bool Game::InteractRpg(int id)
             next.coins = (std::min)(1000000, next.coins + 40);
             Rpg::AddExperience(next.rpg, 140);
             if (Commit(next))
-                Say(L"리아 · 현장 의뢰 보고",
-                    L"장치가 안정됐구나. 기상 변화와 외부 조작 흔적은 구분해서 기록해 둘게.\n\n경험치 140 · 동전 40 획득. 첫 현장 의뢰를 마쳤다. 숲과 남은 기록은 계속 탐사할 수 있다. 다음 사건은 아직 진행되지 않는다.");
+                Say(L"중계소 관리인 · 같은 박자의 흔적",
+                    L"장치가 다시 안정됐군요. 감사합니다. 접점은 손봤는데도 종과 같은 박자가 남아 있다고요? 단순한 고장으로만 볼 일은 아닌 것 같습니다.\n\n"
+                    L"기상 변화와 누군가 건드린 흔적은 따로 기록해 두겠습니다. 먼저 시설 기록과 대조해 볼게요. 더 알아낸 것이 있다면 이곳에서 이야기해 주세요.\n\n[현장 의뢰 보고 · 경험치 140 · 동전 40]");
         }
         else
-            Say(L"리아",
+            Say(L"중계소 관리인",
                 state.rpg.chapterReported
-                    ? L"중계 장치는 안정되어 있어. 남은 숲길은 자유롭게 둘러봐. 네가 남긴 기록은 보존되어 있어."
-                    : L"북문에서 숲길을 따라가면 중계 장치가 나와. 전투나 모든 기록을 마칠 필요는 없어. 이미 발견한 것은 다시 조사하지 않아도 돼.");
+                    ? L"밖에서 남긴 기록을 시설 장부와 대조하고 있습니다. 불빛과 멈춘 종이 같은 박자를 보인다는 점이 마음에 걸리는군요. 남은 숲길에서 발견한 것도 기록해 두세요."
+                    : L"북문 너머 중계 장치의 접점을 확인해 주세요. 정비소에서 쓰신 방법과 같습니다. 남은 기록을 모두 찾거나 숲의 적을 전부 쓰러뜨릴 필요는 없어요.");
         return true;
     }
     if (id == 400 || id == 401)
@@ -127,8 +139,8 @@ bool Game::InteractRpg(int id)
         }
         Say(L"숲길 현장 기록",
             id == 400
-                ? L"훼손된 등잔에 급격한 기상 변화의 흔적이 남아 있다. 위치와 상태를 기록했다. 첫 조사 경험치 25. 의뢰 전 발견도 인정된다."
-                : L"결정 주변에 도구로 건드린 자국이 보인다. 원인은 아직 단정할 수 없다. 첫 조사 경험치 25. 중계 장치로 가는 데 이 기록은 필수가 아니다.");
+                ? L"훼손된 등잔의 계기에는 급격한 기압 변화가 남아 있다. 광장의 등불에서도 보았던 떨림이다. 기상 변화 기록을 수첩에 옮겼다."
+                : L"결정의 고정부에 공구가 닿은 자국이 있다. 자연스럽게 뒤틀린 것과는 다른 흔적이다. 누가 무엇을 맞추려 했는지는 아직 알 수 없다. 조정 흔적을 수첩에 옮겼다.");
         return true;
     }
     if (id == 402)
@@ -137,7 +149,7 @@ bool Game::InteractRpg(int id)
             StartRepair(402);
         else
             Say(L"중계 장치",
-                L"장치가 안정된 울림을 낸다. 복구 사실은 저장되어 있다. 리아에게 직접 보고할 수 있다.");
+                L"장치가 안정된 울림을 낸다. 종과 닮은 박자가 희미하게 남아 있다. 정비소의 중계소 관리인에게 이 사실을 전하자.");
         return true;
     }
     if (id >= 500 && id < 508)
@@ -293,11 +305,11 @@ void Game::DrawRpgHud(Renderer& r)
         Color(.9f, .85f, .7f));
     if (state.completed)
     {
-        std::wstring goal =
-            !state.rpg.chapterAccepted  ? L"메인 1장 · 광장의 리아에게 다음 의뢰 듣기"
-            : state.rpg.chapterReported ? L"현장 의뢰 완료 · 남은 숲 자유 탐사"
-            : state.rpg.relayFixed      ? L"중계 장치 복구 완료 · 리아에게 보고"
-                                        : L"북문 너머 중계 장치 복구 · 전투와 기록은 선택";
+        std::wstring goal = !state.rpg.chapterAccepted  ? L"메인 1장 · 정비소에 찾아온 손님 만나기"
+                            : state.rpg.chapterReported ? L"현장 의뢰 완료 · 남은 숲 자유 탐사"
+                            : state.rpg.relayFixed
+                                ? L"중계 장치 복구 완료 · 정비소 손님에게 보고"
+                                : L"북문 너머 중계 장치 복구 · 전투와 기록은 선택";
         r.Panel(30, 270, 420, 95, Color(.055f, .065f, .075f, .94f));
         r.Text(45, 280, goal, 17, Color(.9f, .75f, .4f), 390);
         if (state.rpg.chapterAccepted && !state.rpg.relayFixed)
@@ -375,4 +387,42 @@ void Game::UpdateEnemy(int id, float dt)
         if (CanStand(next, false))
             enemy.position = next;
     }
+}
+
+Vec3 Game::StoryClientPosition() const
+{
+    const Vec3 door(6.0f, 0, 2.4f), waiting(1.8f, 0, .7f);
+    return door + (waiting - door) * Clamp(storyClientArrival, 0, 1);
+}
+
+void Game::UpdateStoryClient(float dt)
+{
+    if (!state.completed || !state.inWorkshop || paused || journal || !dialogue.empty() ||
+        shop >= 0 || repairTarget >= 0)
+        return;
+    if (state.rpg.chapterAccepted)
+        storyClientArrival = 1;
+    else
+        storyClientArrival = (std::min)(1.0f, storyClientArrival + dt / 3.5f);
+}
+
+void Game::DrawStoryClient(Renderer& r)
+{
+    if (!state.completed || !state.inWorkshop || storyClientArrival <= 0)
+        return;
+    Vec3 p = StoryClientPosition();
+    ActorScope visitor(r, "entity/relay_client", p);
+    bool walking = storyClientArrival < 1;
+    Characters::Draw(r,
+        p,
+        Color(.39f, .32f, .23f),
+        time * 4,
+        walking ? 1.0f : 0,
+        time,
+        CharacterRole::Keeper,
+        walking ? Normalize(Vec3(-4.2f, 0, -1.7f)) : Normalize(state.player - p));
+    r.SetSurface(Surface::Wood);
+    r.Box(p + Vec3(.34f, .65f, 0), Vec3(.28f, .38f, .16f), Color(.30f, .22f, .15f));
+    r.SetSurface(Surface::Metal);
+    r.Box(p + Vec3(.34f, .65f, .09f), Vec3(.12f, .04f, .025f), Color(.65f, .48f, .24f));
 }

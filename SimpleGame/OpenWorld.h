@@ -25,6 +25,7 @@ public:
     static float StreamX(float z);
     static float StreamWidth(float z);
     static const std::vector<float>& BridgeSites();
+    static float BridgeHalfWidth(float z);
     static float BridgeDistance(Vec3 p);
     static float TrailDistance(const Vec3& position);
     static bool NearestClearing(const Vec3& position, std::pair<int, int>& id, Vec3& center);

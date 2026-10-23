@@ -51,7 +51,7 @@ Town::District Town::DistrictAt(Vec3 p)
 {
     if ((std::max)(std::abs(p.x), std::abs(p.z)) > 112)
         return District::Rural;
-    if (p.x > 58 && p.z < -30)
+    if (p.x > 16 && p.z < -28)
         return District::Affluent;
     if (p.x < -20 && p.z > 30)
         return District::Working;
@@ -224,7 +224,7 @@ void Town::DrawArchitecture(Renderer& r, const House& source, size_t index)
 bool Town::ReservedScenery(Vec3 p)
 {
     return (p.z > 151 && p.z < 188 && std::abs(p.x) > 10 && std::abs(p.x) < 42) ||
-           (p.x > 68 && p.x < 140 && p.z > 150 && p.z < 199);
+           (p.x > 60 && p.x < 184 && p.z > 150 && p.z < 211);
 }
 
 bool Town::SceneryBlocked(Vec3 p)
@@ -237,6 +237,33 @@ bool Town::SceneryBlocked(Vec3 p)
                 return true;
         }
     return false;
+}
+
+void Town::DrawVehicle(Renderer& r, Vec3 p, float yaw)
+{
+    if (!r.Visible(p, 4) || !r.BeginModel("steam_car", p, 1, 1, yaw))
+        return;
+    r.SetSurface(Surface::Metal);
+    r.Box(Vec3(0, .68f, 0), Vec3(1.9f, .52f, 3.9f), Color(.20f, .32f, .30f));
+    r.Box(Vec3(0, 1.15f, .30f), Vec3(1.65f, .65f, 1.9f), Color(.24f, .34f, .31f));
+    r.Box(Vec3(0, 1.64f, .30f), Vec3(1.85f, .16f, 2.10f), Iron);
+    r.Box(Vec3(0, 1.28f, 1.28f), Vec3(1.40f, .40f, .04f), Glass);
+    r.Box(Vec3(0, 1.28f, -.68f), Vec3(1.40f, .40f, .04f), Glass);
+    for (int side : {-1, 1})
+    {
+        r.Box(Vec3(side * .84f, 1.28f, .3f), Vec3(.04f, .40f, 1.5f), Glass);
+        for (float z : {-1.25f, 1.25f})
+        {
+            r.Cylinder(Vec3(side * .80f, .42f, z), Vec3(side * 1.05f, .42f, z), .42f, Iron);
+            r.Torus(Vec3(side * 1.07f, .42f, z), Vec3(1, 0, 0), .26f, .035f, Brass);
+        }
+        r.Ellipsoid(Vec3(side * .65f, .83f, 1.98f),
+            Vec3(.16f, .16f, .09f),
+            Color(.85f, .69f, .40f),
+            .3f);
+    }
+    Vent(r, Vec3(0, .80f, -1.42f), .9f);
+    r.EndModel();
 }
 
 void Town::DrawOutskirts(Renderer& r)
@@ -269,7 +296,8 @@ void Town::DrawOutskirts(Renderer& r)
     for (int z = 0; z < 2; ++z)
         for (int x = 0; x < 3; ++x)
         {
-            Vec3 p(84.0f + x * 20, 0, 164.0f + z * 18);
+            const float fieldX[] = {74, 94, 172};
+            Vec3 p(fieldX[x], 0, 166.0f + z * 28);
             ActorScope field(r, "field_" + std::to_string(x) + "_" + std::to_string(z), p);
             if (!r.Visible(p, 12) || !r.BeginModel(z == 0 ? "rice_plot" : "dry_plot", p))
                 continue;

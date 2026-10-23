@@ -4,6 +4,7 @@
 #include "OpenWorld.h"
 #include "TownLayoutData.h"
 #include <iterator>
+#include <map>
 
 Vec3 Town::Rotate(Vec3 p, float yaw)
 {
@@ -58,20 +59,12 @@ Vec3 Town::HerbGarden()
 
 Vec3 Town::LampSite(int index)
 {
-    float angle = (index == 0 ? -120.0f : 120.0f) * .01745329252f;
-    float side = index == 0 ? 1.570796327f : -1.570796327f;
-    return Vec3(std::sin(angle) * 46 + std::sin(angle + side) * 4,
-        0,
-        std::cos(angle) * 46 + std::cos(angle + side) * 4);
+    return index == 0 ? Vec3(-12.4f, 0, 12.4f) : Vec3(12.4f, 0, -12.4f);
 }
 
 Vec3 Town::Stall(int index)
 {
-    float angle = 75 * .01745329252f, side = 165 * .01745329252f;
-    float radius = 23.5f + (index / 2) * 3, offset = (index % 2 * 2 - 1) * 1.5f;
-    return Vec3(std::sin(angle) * radius + std::sin(side) * offset,
-        0,
-        std::cos(angle) * radius + std::cos(side) * offset);
+    return Vec3(-20.0f - (index % 2) * 5, 0, -24.0f - (index / 2) * 5);
 }
 
 Vec3 Town::StallApproach(int index)
@@ -88,12 +81,12 @@ bool Town::WallBlocked(Vec3 p)
 {
     if (std::abs(std::abs(p.x) - Wall) < 2.5f || std::abs(std::abs(p.z) - Wall) < 2.5f)
         for (int side : {-1, 1})
-            for (float offset : {-8.5f, 8.5f})
+            for (float offset : {-10.5f, 10.5f})
                 for (Vec3 center : {Vec3(offset, 0, side * Wall), Vec3(side * Wall, 0, offset)})
                     if (Length(p - center) < 2.32f)
                         return true;
-    return (std::abs(std::abs(p.x) - Wall) < 1 && std::abs(p.z) < Wall + 1 && std::abs(p.z) > 7) ||
-           (std::abs(std::abs(p.z) - Wall) < 1 && std::abs(p.x) < Wall + 1 && std::abs(p.x) > 7);
+    return (std::abs(std::abs(p.x) - Wall) < 1 && std::abs(p.z) < Wall + 1 && std::abs(p.z) > 9) ||
+           (std::abs(std::abs(p.z) - Wall) < 1 && std::abs(p.x) < Wall + 1 && std::abs(p.x) > 9);
 }
 
 const std::vector<Town::Road>& Town::Roads()
@@ -101,8 +94,10 @@ const std::vector<Town::Road>& Town::Roads()
     static const auto roads = []
     {
         auto result = CityStreets();
-        for (auto& r : result)
+        for (size_t i = 0; i < result.size(); ++i)
         {
+            auto& r = result[i];
+            r.surface = CityRoadMeshes()[i];
             r.right = Rotate(Vec3(1, 0, 0), r.yaw);
             r.forward = Rotate(Vec3(0, 0, 1), r.yaw);
         }
@@ -191,8 +186,8 @@ std::vector<Vec3> Town::Trees(const std::vector<House>& buildings)
         for (int i = 0; i < 6; ++i)
             if (Length(p - Stall(i)) < 3.2f)
                 return;
-        for (int i = 0; i < 2; ++i)
-            if (Length(p - LampSite(i)) < 3)
+        for (const auto& lamp : StreetLamps())
+            if (Length(p - lamp.position) < 2.2f)
                 return;
         result.push_back(p);
     };
@@ -231,46 +226,13 @@ void Town::DrawGround(Renderer& r)
         ActorScope actor(r, "road_" + std::to_string(roadIndex), road.center);
         if (!r.Visible(road.center, Length(road.size) * .5f))
             continue;
-        Vec3 right = road.right * (road.size.x * .5f), forward = road.forward * (road.size.z * .5f);
-        std::vector<Vec3> polygon = {road.center - right - forward,
-            road.center + right - forward,
-            road.center + right + forward,
-            road.center - right + forward};
-        r.SetSurface(road.dirt ? Surface::Dirt : Surface::Cobble);
-        Color color = road.dirt ? Color(.35f, .30f, .21f) : Color(.57f, .54f, .46f);
-        float left = 10000, rightBound = -10000, bottom = 10000, top = -10000;
-        for (Vec3 p : polygon)
+        if (r.BeginModel("city_road_miter1_" + std::to_string(roadIndex), Vec3()))
         {
-            left = (std::min)(left, p.x);
-            rightBound = (std::max)(rightBound, p.x);
-            bottom = (std::min)(bottom, p.z);
-            top = (std::max)(top, p.z);
-        }
-        if (rightBound < 42 || left > 55)
-        {
-            Polygon(r, polygon, color);
-            continue;
-        }
-        for (float z = bottom; z < top; z += 2)
-        {
-            float end = (std::min)(top, z + 2), cutLeft = 1000, cutRight = -1000;
-            auto strip = Clip(Clip(polygon, 1, z, true), 1, end, false);
-            for (int i = 0; i <= 4; ++i)
-            {
-                float sample = z + (end - z) * i / 4;
-                cutLeft = (std::min)(cutLeft,
-                    OpenWorld::StreamX(sample) - OpenWorld::StreamWidth(sample) - .65f);
-                cutRight = (std::max)(cutRight,
-                    OpenWorld::StreamX(sample) + OpenWorld::StreamWidth(sample) + .65f);
-            }
-            for (float bridge : OpenWorld::BridgeSites())
-                if (z <= bridge + 1.8f && end >= bridge - 1.8f)
-                {
-                    cutLeft = (std::min)(cutLeft, OpenWorld::StreamX(bridge) - 4.25f);
-                    cutRight = (std::max)(cutRight, OpenWorld::StreamX(bridge) + 4.25f);
-                }
-            Polygon(r, Clip(strip, 0, cutLeft, false), color);
-            Polygon(r, Clip(strip, 0, cutRight, true), color);
+            r.SetSurface(road.dirt ? Surface::Dirt : Surface::Cobble);
+            Color color = road.dirt ? Color(.40f, .33f, .23f) : Color(.57f, .54f, .46f);
+            for (size_t i = 0; i + 2 < road.surface.size(); i += 3)
+                r.Face(road.surface[i], road.surface[i + 1], road.surface[i + 2], color);
+            r.EndModel();
         }
     }
     r.SetSurface(Surface::Cobble);
@@ -284,35 +246,150 @@ void Town::DrawGround(Renderer& r)
     }
 }
 
+const std::vector<Town::StreetLamp>& Town::StreetLamps()
+{
+    return CityStreetLamps();
+}
+
+bool Town::LampBlocked(Vec3 point)
+{
+    static const auto cells = []
+    {
+        std::map<std::pair<int, int>, std::vector<Vec3>> result;
+        for (const auto& lamp : StreetLamps())
+            for (int z = int(std::floor((lamp.position.z - .5f) / 4));
+                z <= int(std::floor((lamp.position.z + .5f) / 4));
+                ++z)
+                for (int x = int(std::floor((lamp.position.x - .5f) / 4));
+                    x <= int(std::floor((lamp.position.x + .5f) / 4));
+                    ++x)
+                    result[{x, z}].push_back(lamp.position);
+        return result;
+    }();
+    auto cell = cells.find({int(std::floor(point.x / 4)), int(std::floor(point.z / 4))});
+    if (cell != cells.end())
+        for (Vec3 p : cell->second)
+            if (Length(Vec3(point.x - p.x, 0, point.z - p.z)) < .5f)
+                return true;
+    return false;
+}
+
+void Town::DrawStreetLamps(Renderer& r, bool westRepaired, bool eastRepaired)
+{
+    for (size_t i = 0; i < StreetLamps().size(); ++i)
+    {
+        const auto& lamp = StreetLamps()[i];
+        Vec3 p = lamp.position;
+        ActorScope actor(r, "lamp_" + std::to_string(i), p);
+        if (!r.Visible(p + Vec3(0, 1.7f, 0), 3))
+            continue;
+        bool lit = lamp.repair < 0 || (lamp.repair == 0 ? westRepaired : eastRepaired);
+        std::string key =
+            std::string(lamp.ornate ? "lamp_ornate_" : "lamp_iron_") + (lit ? "lit" : "dark");
+        if (r.BeginModel(key, p))
+        {
+            Color iron(.14f, .19f, .20f), brass(.65f, .47f, .24f);
+            r.SetSurface(Surface::Metal);
+            r.Cylinder(Vec3(), Vec3(0, .16f, 0), .22f, iron);
+            r.Cylinder(Vec3(0, .16f, 0), Vec3(0, .55f, 0), .12f, iron);
+            r.Cylinder(Vec3(0, .55f, 0), Vec3(0, 2.7f, 0), .065f, iron);
+            if (lamp.ornate)
+            {
+                r.Torus(Vec3(0, .22f, 0), Vec3(0, 1, 0), .17f, .035f, brass);
+                r.Torus(Vec3(0, 2.25f, 0), Vec3(0, 1, 0), .24f, .035f, brass);
+                for (int side : {-1, 1})
+                {
+                    r.Torus(Vec3(side * .20f, 2.16f, 0), Vec3(0, 0, 1), .20f, .035f, iron);
+                    r.Cylinder(Vec3(side * .13f, .42f, 0),
+                        Vec3(side * .08f, 1.55f, 0),
+                        .025f,
+                        brass);
+                }
+            }
+            Vec3 light(0, 2.7f, 0);
+            r.Ellipsoid(light,
+                Vec3(.21f, .32f, .21f),
+                lit ? Color(1, .73f, .39f) : Color(.23f, .29f, .30f),
+                lit ? .8f : 0);
+            for (int rib = 0; rib < 4; ++rib)
+            {
+                float a = rib * 1.570796327f;
+                Vec3 offset(std::cos(a) * .22f, 0, std::sin(a) * .22f);
+                r.Cylinder(light + offset - Vec3(0, .28f, 0),
+                    light + offset + Vec3(0, .28f, 0),
+                    .022f,
+                    lamp.ornate ? brass : iron);
+            }
+            r.Torus(light + Vec3(0, .27f, 0), Vec3(0, 1, 0), .24f, .035f, brass);
+            r.Torus(light - Vec3(0, .27f, 0), Vec3(0, 1, 0), .23f, .035f, brass);
+            r.Cone(light + Vec3(0, .29f, 0), .34f, .24f, iron, 12);
+            if (lamp.ornate)
+                r.Ellipsoid(Vec3(0, 3.30f, 0), Vec3(.07f, .12f, .07f), brass);
+            r.EndModel();
+        }
+        if (lamp.repair >= 0)
+            r.Ring(p + Vec3(0, .09f, 0),
+                .80f,
+                .045f,
+                lit ? Color(.42f, .84f, .78f) : Color(.92f, .71f, .39f),
+                .7f);
+    }
+}
+
 void Town::DrawFountain(Renderer& r)
 {
-    if (!r.Visible(Vec3(0, 1, 0), 5) || !r.BeginModel("city_fountain", Vec3()))
+    if (!r.Visible(Vec3(0, 3, 0), 8) || !r.BeginModel("city_fountain_grand", Vec3()))
         return;
+    Color stone(.76f, .73f, .63f), trim(.57f, .56f, .49f), bronze(.50f, .40f, .23f);
     r.SetSurface(Surface::Stone);
-    Color stone(.58f, .57f, .50f);
-    r.Cylinder(Vec3(0, .08f, 0), Vec3(0, .42f, 0), 3.3f, stone);
-    r.Torus(Vec3(0, .73f, 0), Vec3(0, 1, 0), 3.0f, .20f, stone);
-    r.Cylinder(Vec3(0, .5f, 0), Vec3(0, 2.3f, 0), .38f, stone);
-    r.Cylinder(Vec3(0, 2.3f, 0), Vec3(0, 2.75f, 0), .16f, stone);
-    r.Torus(Vec3(0, 2.2f, 0), Vec3(0, 1, 0), 1.1f, .17f, stone);
-    r.SetSurface(Surface::Water);
-    r.Disc(Vec3(0, .62f, 0), 2.8f, Color(.21f, .43f, .47f));
-    r.Disc(Vec3(0, 2.16f, 0), 1.03f, Color(.29f, .51f, .54f));
-    r.SetSurface(Surface::FountainWater);
-    for (int jet = 0; jet < 8; ++jet)
+    r.Cylinder(Vec3(0, .06f, 0), Vec3(0, .24f, 0), FountainRadius, trim);
+    r.Cylinder(Vec3(0, .24f, 0), Vec3(0, .46f, 0), 4.95f, stone);
+    r.Torus(Vec3(0, .64f, 0), Vec3(0, 1, 0), 4.65f, .22f, stone);
+    r.Torus(Vec3(0, .42f, 0), Vec3(0, 1, 0), 4.90f, .07f, bronze);
+    r.Cylinder(Vec3(0, .45f, 0), Vec3(0, 1.05f, 0), 1.05f, trim);
+    r.Cylinder(Vec3(0, 1.05f, 0), Vec3(0, 3.0f, 0), .56f, stone);
+    for (int i = 0; i < 8; ++i)
     {
-        float angle = jet * .785398163f;
-        Vec3 direction(std::cos(angle), 0, std::sin(angle));
-        for (int step = 0; step < 8; ++step)
-        {
-            auto point = [&](int i)
-            {
-                float t = i / 8.0f;
-                return direction * (.2f + t * 2.1f) + Vec3(0, 2.7f + .8f * t - 2.8f * t * t, 0);
-            };
-            r.Cylinder(point(step), point(step + 1), .035f, Color(.58f, .78f, .80f));
-        }
+        float a = i * .785398163f;
+        Vec3 d(std::cos(a), 0, std::sin(a));
+        r.Cylinder(d * .56f + Vec3(0, 1.08f, 0), d * .56f + Vec3(0, 2.95f, 0), .10f, stone);
+        r.Ellipsoid(d * .85f + Vec3(0, 1.18f, 0), Vec3(.25f, .20f, .25f), bronze);
     }
+    r.Ellipsoid(Vec3(0, 3.02f, 0), Vec3(2.15f, .30f, 2.15f), stone);
+    r.Torus(Vec3(0, 3.25f, 0), Vec3(0, 1, 0), 2.1f, .14f, stone);
+    r.Cylinder(Vec3(0, 3.2f, 0), Vec3(0, 4.5f, 0), .32f, stone);
+    r.Ellipsoid(Vec3(0, 4.49f, 0), Vec3(1.13f, .20f, 1.13f), stone);
+    r.Torus(Vec3(0, 4.65f, 0), Vec3(0, 1, 0), 1.1f, .10f, bronze);
+    r.SetSurface(Surface::Metal);
+    r.Cylinder(Vec3(0, 4.6f, 0), Vec3(0, 5.1f, 0), .14f, bronze);
+    r.Torus(Vec3(0, 5.40f, 0), Vec3(0, 0, 1), .50f, .055f, bronze);
+    r.Torus(Vec3(0, 5.40f, 0), Vec3(1, 0, 0), .50f, .055f, bronze);
+    r.Ellipsoid(Vec3(0, 5.40f, 0), Vec3(.23f, .23f, .23f), Color(.34f, .47f, .43f));
+    r.SetSurface(Surface::Water);
+    r.Disc(Vec3(0, .60f, 0), 4.42f, Color(.23f, .46f, .48f));
+    r.Disc(Vec3(0, 3.22f, 0), 1.95f, Color(.29f, .52f, .53f));
+    r.Disc(Vec3(0, 4.62f, 0), 1.00f, Color(.33f, .55f, .56f));
+    r.SetSurface(Surface::FountainWater);
+    for (int tier = 0; tier < 2; ++tier)
+        for (int jet = 0; jet < 8; ++jet)
+        {
+            float angle = jet * .785398163f + tier * .39269908f;
+            Vec3 direction(std::cos(angle), 0, std::sin(angle));
+            for (int step = 0; step < 8; ++step)
+            {
+                auto point = [&](int i)
+                {
+                    float t = i / 8.0f;
+                    float start = tier == 0 ? 2.08f : 1.05f;
+                    float spread = tier == 0 ? 1.65f : .70f;
+                    float height = tier == 0 ? 3.22f : 4.62f;
+                    float drop = tier == 0 ? 2.62f : 1.40f;
+                    return direction * (start + t * spread) +
+                           Vec3(0, height + .6f * t - (drop + .6f) * t * t, 0);
+                };
+                r.Cylinder(point(step), point(step + 1), .035f, Color(.60f, .80f, .81f));
+            }
+        }
     r.EndModel();
 }
 
@@ -340,7 +417,7 @@ void Town::DrawWalls(Renderer& r)
     for (int side = -1; side <= 1; side += 2)
         for (int axis = 0; axis < 2; ++axis)
         {
-            for (float offset : {-8.5f, 8.5f})
+            for (float offset : {-10.5f, 10.5f})
             {
                 Vec3 p = axis == 0 ? Vec3(offset, 0, side * Wall) : Vec3(side * Wall, 0, offset);
                 ActorScope tower(r,
@@ -351,7 +428,7 @@ void Town::DrawWalls(Renderer& r)
                 r.Cone(p + Vec3(0, 7, 0), 2.4f, 2.4f, Color(.25f, .30f, .32f), 8);
             }
             Vec3 p = axis == 0 ? Vec3(0, 6.5f, side * Wall) : Vec3(side * Wall, 6.5f, 0);
-            r.Box(p, axis == 0 ? Vec3(16, 1.4f, 2) : Vec3(2, 1.4f, 16), stone);
+            r.Box(p, axis == 0 ? Vec3(20, 1.4f, 2) : Vec3(2, 1.4f, 20), stone);
         }
 }
 

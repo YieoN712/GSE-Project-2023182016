@@ -121,7 +121,29 @@ void main()
         surface = .91 + .07 * noise(bark * vec2(3.0, 1.0)) + .035 * grain * filtering;
     }
     else if (v_Surface == 7.0)
+    {
         surface = 0.75 + 0.30 * noise(uv * 6.0) + 0.08 * noise(uv * 40.0);
+        // Gate aprons lose their paving gradually within ONE earth mesh, with no overlay.
+        float join = 0.0;
+        if (!u_Interior && abs(v_Position.x) < 7.1)
+        {
+            if (v_Position.z >= u_TownBoundary + 6.0)
+                join = 1.0 - smoothstep(0.0, 6.0, v_Position.z - u_TownBoundary - 6.0);
+            if (v_Position.z <= -u_TownBoundary)
+                join = 1.0 - smoothstep(0.0, 6.0, -v_Position.z - u_TownBoundary);
+        }
+        if (!u_Interior && abs(v_Position.z) < 7.1 && abs(v_Position.x) >= u_TownBoundary)
+            join = max(join, 1.0 - smoothstep(0.0, 6.0, abs(v_Position.x) - u_TownBoundary));
+        float paving = clamp(join * 2.0 + noise(uv * 3.0) * .5 - 1.0, 0.0, 1.0);
+        albedo = mix(albedo, vec3(.57, .54, .46), paving);
+        vec2 cobble = uv * 2.3;
+        cobble.x += mod(floor(cobble.y), 2.0) * .45;
+        vec2 f = fract(cobble);
+        float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
+        float stone =
+            (.72 + .28 * hash(floor(cobble))) * mix(.40, 1.0, smoothstep(.015, .085, edge));
+        surface = mix(surface, stone, paving);
+    }
     else if (v_Surface == 15.0)
     {
         float flow = .5 + .5 * sin(v_Position.y * 19.0 + u_Time * 8.0 + v_Position.x * 4.0);

@@ -114,6 +114,12 @@ public:
         Quad(a, b, c, d, color, glow);
     }
 
+    void Face(Vec3 a, Vec3 b, Vec3 c, Color color)
+    {
+        ActorScope object(*this, "", a);
+        Triangle(a, b, c, color);
+    }
+
     void Crown(Vec3 center, Vec3 radii, Color color, bool conifer = false);
     void GrassTuft(Vec3 base, float height, Color color, float angle);
     bool BeginModel(const std::string& key,
@@ -152,6 +158,16 @@ private:
     {
         float x, y, u, v;
     };
+
+    struct UiCommand
+    {
+        GLuint texture;
+        Color color;
+        size_t first, count;
+    };
+
+    std::vector<UiVertex> uiVertices;
+    std::vector<UiCommand> uiCommands;
 
     struct TextTexture
     {

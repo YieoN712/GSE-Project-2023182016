@@ -42,4 +42,4 @@ This is a concept map, not an exact rendering of an existing coded layout. Stron
 
 ## 게임 반영 이력
 
-2026-10-22 사용자 요청으로 2.4의 19세기 스팀펑크 제작 기준에 채택했다. 위 생성 당시의 중세 표현과 미반영 기록은 원본 이력이며 최신 구현 기준은 루트 `Steampunk_Art_Direction.md`다.
+2026-10-22 사용자 요청으로 2.4의 19세기 스팀펑크 제작 기준에 채택했다. 위 생성 당시의 중세 표현과 미반영 기록은 원본 이력이며 최신 구현 기준은 [시각 제작 기준](../Steampunk_Art_Direction.md)이다.

@@ -6,7 +6,7 @@
 
 namespace
 {
-    constexpr uint32_t CacheVersion = 7, MaximumVertices = 250000;
+    constexpr uint32_t CacheVersion = 9, MaximumVertices = 250000;
 
     uint32_t Hash(const void* bytes, size_t size)
     {
@@ -35,7 +35,7 @@ std::wstring ModelCache::Path(const std::string& key)
     std::wstring path = std::wstring(folder) + L"\\GrayDawn";
     if (!CreateDirectoryW(path.c_str(), nullptr) && GetLastError() != ERROR_ALREADY_EXISTS)
         return {};
-    path += L"\\Models_v7";
+    path += L"\\Models_v9";
     if (!CreateDirectoryW(path.c_str(), nullptr) && GetLastError() != ERROR_ALREADY_EXISTS)
         return {};
     return path + L"\\" + std::wstring(key.begin(), key.end()) + L".mesh";
@@ -103,13 +103,9 @@ void ModelCache::Write(const std::string& key, const std::vector<ModelVertex>& m
     bool okay = WriteFile(file, &h, sizeof(h), &written, nullptr) && written == sizeof(h);
     if (okay)
         okay = WriteFile(file, mesh.data(), size, &written, nullptr) && written == size;
-    if (okay)
-        okay = FlushFileBuffers(file) != FALSE;
     CloseHandle(file);
     if (okay)
-        okay = MoveFileExW(temporary.c_str(),
-                   path.c_str(),
-                   MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != FALSE;
+        okay = MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING) != FALSE;
     if (!okay)
         DeleteFileW(temporary.c_str());
 }

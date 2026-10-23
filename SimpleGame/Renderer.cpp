@@ -557,6 +557,8 @@ void Renderer::EndWorld()
 void Renderer::BeginHud()
 {
     hudPass = true;
+    uiVertices.clear();
+    uiCommands.clear();
     float scale = (std::min)(width / 1600.0f, height / 900.0f);
     int w = static_cast<int>(1600 * scale), h = static_cast<int>(900 * scale);
     glViewport((width - w) / 2, (height - h) / 2, w, h);
@@ -576,11 +578,11 @@ void Renderer::UiQuad(float x, float y, float w, float h, GLuint texture, Color 
         auto id = actorStack.back().id;
         if (!scene->IsVisible(id))
             return;
-        Vec3 p = scene->WorldTransform(id).Point(Vec3());
+        auto delta = scene->GeometryTransform(id);
+        Vec3 p = delta.Point(Vec3(x, y, 0));
         x = p.x;
         y = p.y;
-        auto* actor = scene->Find(id);
-        float scale = scene->WorldTransform(id).scale;
+        float scale = delta.scale;
         w *= scale;
         h *= scale;
     }
@@ -591,12 +593,19 @@ void Renderer::UiQuad(float x, float y, float w, float h, GLuint texture, Color 
         {x, y, 0, 0},
         {x + w, y + h, 1, 1},
         {x + w, y, 1, 0}};
-    glUniform4f(uiColorLocation, color.r, color.g, color.b, color.a);
-    glUniform1i(uiTexturedLocation, texture ? 1 : 0);
-    glBindTexture(GL_TEXTURE_2D, texture);
-    glBindBuffer(GL_ARRAY_BUFFER, uiVbo);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(v), v, GL_STREAM_DRAW);
-    glDrawArrays(GL_TRIANGLES, 0, 6);
+    size_t first = uiVertices.size();
+    uiVertices.insert(uiVertices.end(), std::begin(v), std::end(v));
+    if (!uiCommands.empty())
+    {
+        auto& last = uiCommands.back();
+        if (last.texture == texture && last.color.r == color.r && last.color.g == color.g &&
+            last.color.b == color.b && last.color.a == color.a)
+        {
+            last.count += 6;
+            return;
+        }
+    }
+    uiCommands.push_back({texture, color, first, 6});
 }
 
 void Renderer::Panel(float x, float y, float w, float h, Color color)
@@ -702,13 +711,25 @@ void Renderer::Text(float x,
     {
         if (textCache.size() >= 192)
         {
-            // Evict only the least recently used label, preserving the active HUD.
-            auto oldest = textCache.begin();
+            // Commands are submitted at EndHud; keep their textures alive until then.
+            auto oldest = textCache.end();
             for (auto entry = textCache.begin(); entry != textCache.end(); ++entry)
-                if (entry->second.lastUsed < oldest->second.lastUsed)
+            {
+                bool queued = std::any_of(uiCommands.begin(),
+                    uiCommands.end(),
+                    [&](const UiCommand& command)
+                    {
+                        return command.texture == entry->second.texture;
+                    });
+                if (!queued &&
+                    (oldest == textCache.end() || entry->second.lastUsed < oldest->second.lastUsed))
                     oldest = entry;
-            glDeleteTextures(1, &oldest->second.texture);
-            textCache.erase(oldest);
+            }
+            if (oldest != textCache.end())
+            {
+                glDeleteTextures(1, &oldest->second.texture);
+                textCache.erase(oldest);
+            }
         }
         TextTexture texture = Rasterize(text, size, wrapWidth);
         if (!texture.texture)
@@ -721,6 +742,22 @@ void Renderer::Text(float x,
 
 void Renderer::EndHud()
 {
+    glBindBuffer(GL_ARRAY_BUFFER, uiVbo);
+    glBufferData(GL_ARRAY_BUFFER,
+        uiVertices.size() * sizeof(UiVertex),
+        uiVertices.data(),
+        GL_STREAM_DRAW);
+    for (const auto& command : uiCommands)
+    {
+        glUniform4f(uiColorLocation,
+            command.color.r,
+            command.color.g,
+            command.color.b,
+            command.color.a);
+        glUniform1i(uiTexturedLocation, command.texture ? 1 : 0);
+        glBindTexture(GL_TEXTURE_2D, command.texture);
+        glDrawArrays(GL_TRIANGLES, GLint(command.first), GLsizei(command.count));
+    }
     hudPass = false;
     glBindVertexArray(0);
     glDisable(GL_BLEND);

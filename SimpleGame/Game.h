@@ -13,6 +13,7 @@
 #include <vector>
 #include <functional>
 #include "SceneGraph.h"
+#include <queue>
 
 class Renderer;
 
@@ -31,6 +32,7 @@ struct Villager
     std::vector<Vec3> routine, path;
     size_t routineStop = 0, pathStop = 0;
     int activity = 0;
+    bool takesShortcuts = false;
     NpcBehavior::Plan behavior;
     bool behaviorReady = false, inside = false;
 };
@@ -90,7 +92,7 @@ private:
     ActorId entityScene = 0;
     std::array<ActorId, 8> enemyActors = {};
     bool plannedPath = false;
-    bool CanStand(const Vec3& p, bool workshop) const;
+    bool CanStand(const Vec3& p, bool workshop, bool traffic = true) const;
     int NearestInteraction() const;
     Vec3 InteractionPosition(int id) const;
     std::wstring InteractionName(int id) const;
@@ -106,7 +108,45 @@ private:
     void DrawWorkshop(Renderer& renderer);
     void DrawHud(Renderer& renderer);
     void BuildRoutine(Villager& resident, size_t index);
-    bool FindPath(Vec3 from, Vec3 to, std::vector<Vec3>& path) const;
+    bool FindPath(Vec3 from, Vec3 to, std::vector<Vec3>& path, size_t owner);
+
+    void InitializeTraffic();
+    void UpdateVehicle(size_t index, float dt);
+    void DrawTraffic(Renderer& renderer);
+    bool VehicleBlocked(Vec3 point, float margin = .32f) const;
+    bool WalkableStreet(Vec3 point) const;
+    void MoveResident(Villager& resident, size_t index, Vec3 target, float speed, float dt);
+    void UpdateStoryClient(float dt);
+    void DrawStoryClient(Renderer& renderer);
+    Vec3 StoryClientPosition() const;
+    float storyClientArrival = 0;
+
+    struct VehicleRuntime
+    {
+        std::vector<Vec3> route;
+        Vec3 position, direction = Vec3(0, 0, 1);
+        size_t next = 0;
+        float speed = 0, clearTime = 0;
+        ActorId actor = 0;
+    };
+
+    std::array<VehicleRuntime, 3> vehicles;
+
+    struct NavigationNode
+    {
+        int id, priority;
+
+        bool operator<(const NavigationNode& other) const
+        {
+            return priority > other.priority;
+        }
+    };
+
+    int navigationOwner = -1;
+    bool navigationPending = false;
+    Vec3 navigationFrom, navigationTo;
+    std::priority_queue<NavigationNode> navigationOpen;
+    std::vector<int> navigationCost, navigationParent;
     void ResetProgress();
     void Buy(int item);
     void OpenShop(int shop);
@@ -129,9 +169,12 @@ private:
     std::vector<House> houses;
     std::vector<ActorId> houseActors, treeActors;
     std::map<std::pair<int, int>, std::vector<size_t>> buildingCells;
+    std::map<std::pair<int, int>, std::vector<size_t>> treeCells;
+    std::map<std::pair<int, int>, bool> minimapRoads;
     std::vector<Villager> villagers;
     std::vector<Vec3> trees;
     mutable std::vector<signed char> navigationLinks;
+    std::vector<signed char> navigationDiagonals, navigationPenalty;
     OpenWorld world;
 
     struct Footstep

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include <chrono>
 #include "Game.h"
 #include "Workshop.h"
 #include "Renderer.h"
@@ -17,8 +18,8 @@ namespace
     const Vec3 LampPositions[3] = {Town::LampSite(0) + Vec3(0, 2.7f, 0),
         Town::LampSite(1) + Vec3(0, 2.7f, 0),
         Vec3(0, -1000, 0)};
-    const Vec3 CluePosition(-6, 0, -12);
-    const Vec3 BoardPosition(-10, 0, 10);
+    const Vec3 CluePosition(-13, 0, -10);
+    const Vec3 BoardPosition(-14, 0, 9.5f);
     const Vec3 StallPositions[6] = {Town::Stall(0),
         Town::Stall(1),
         Town::Stall(2),
@@ -34,7 +35,10 @@ namespace
     const Vec3 WorkshopLights[3] = {Vec3(-5.2f, 1.5f, -3.5f),
         Vec3(-1.4f, 2.6f, -4.4f),
         Vec3(3.0f, 2.8f, -4.8f)};
-    const Vec3 RiaRoute[4] = {Vec3(-10, 0, 15), Vec3(-12, 0, 7), Vec3(-12, 0, 1), Town::RiaStop()};
+    const Vec3 RiaRoute[4] = {TownArrival + Vec3(1, 0, 0),
+        Vec3(-34, 0, 0),
+        Vec3(-22, 0, 6),
+        Town::RiaStop()};
     const Color Ink(0.055f, 0.085f, 0.105f, 0.94f), Paper(0.88f, 0.89f, 0.83f),
         Gold(0.92f, 0.71f, 0.39f), Teal(0.42f, 0.84f, 0.78f);
 
@@ -166,7 +170,7 @@ Game::Game()
     add(Vec3(-8, 0, -6),
         Color(0.30f, 0.38f, 0.48f),
         L"순찰 경비",
-        L"서쪽과 동쪽 거리의 순찰등 둘이 꺼졌어. 등은 공구로 고칠 수 있어. 리아를 아직 못 만났더라도 먼저 살펴봐도 괜찮아.",
+        L"중앙 광장 서쪽과 동쪽 가장자리의 순찰등 둘이 꺼졌어. 등은 공구로 고칠 수 있어. 리아를 아직 못 만났더라도 먼저 살펴봐도 괜찮아.",
         true);
     add(Vec3(4, 0, 11),
         Color(0.55f, 0.43f, 0.30f),
@@ -186,14 +190,14 @@ Game::Game()
     add(Vec3(-5, 0, -15),
         Color(0.39f, 0.44f, 0.31f),
         L"숲길 주민",
-        L"나는 이 쉼터에서 조금 쉬려 해. 서쪽 순찰등을 지나 동쪽으로 돌아가면 마을로 이어져.",
+        L"나는 이 쉼터에서 조금 쉬려 해. 열린 성문을 따라가면 마을과 중앙 광장으로 이어져.",
         false);
     add(Vec3(7, 0, -11),
         Color(0.40f, 0.31f, 0.28f),
         L"짐꾼",
         L"지금은 공명이 퍼지는 기색은 없다더라. 준비를 마치고 움직여도 늦지 않아.",
         true);
-    add(Vec3(3, 0, 4),
+    add(Vec3(3, 0, 8),
         Color(0.31f, 0.43f, 0.49f),
         L"광장 주민",
         L"종이 울리면 잠시 손을 멈추게 돼. 그래도 하루는 시작해야지.",
@@ -220,6 +224,7 @@ Game::Game()
         auto& v = villagers[i];
         v.interactive = i == 0 || i == 1 || i == 2 || i == 3 || i == 4 || i == 23;
         v.walks = !v.interactive;
+        v.takesShortcuts = i == 2 || (!v.interactive && i % 3 == 0);
         v.role = i == 0    ? CharacterRole::Ria
                  : i == 1  ? CharacterRole::Keeper
                  : i == 3  ? CharacterRole::Herbalist
@@ -250,7 +255,7 @@ Game::Game()
     {
         std::wstring directory = std::wstring(folder) + L"\\GrayDawn";
         if (CreateDirectoryW(directory.c_str(), nullptr) || GetLastError() == ERROR_ALREADY_EXISTS)
-            savePath = directory + L"\\tutorial_v10.sav";
+            savePath = directory + L"\\tutorial_v12.sav";
     }
     for (size_t i = 0; i < villagers.size(); ++i)
         if (villagers[i].walks)
@@ -266,7 +271,7 @@ Game::Game()
     toastTime = 8;
 }
 
-bool Game::CanStand(const Vec3& p, bool workshop) const
+bool Game::CanStand(const Vec3& p, bool workshop, bool traffic) const
 {
     const float radius = 0.32f;
     if (workshop)
@@ -289,11 +294,13 @@ bool Game::CanStand(const Vec3& p, bool workshop) const
             return false;
         return true;
     }
+    if (traffic && VehicleBlocked(p))
+        return false;
     if (GroundDistance(p, Rpg::Relay()) < .9f)
         return false;
     if (!world.CanStand(p))
         return false;
-    if (Town::SceneryBlocked(p) || Town::WallBlocked(p))
+    if (Town::SceneryBlocked(p) || Town::WallBlocked(p) || Town::LampBlocked(p))
         return false;
     auto blockedHouse = [&](size_t index)
     {
@@ -319,13 +326,15 @@ bool Game::CanStand(const Vec3& p, bool workshop) const
                 if (blockedHouse(index))
                     return false;
     }
-    if (GroundDistance(p, Vec3()) < 3.6f)
+    if (GroundDistance(p, Vec3()) < Town::FountainRadius + radius)
         return false;
     if (!scene.HasTransformOverrides())
     {
-        for (const auto& tree : trees)
-            if (GroundDistance(p, tree) < .52f)
-                return false;
+        auto cell = treeCells.find({int(std::floor(p.x / 4)), int(std::floor(p.z / 4))});
+        if (cell != treeCells.end())
+            for (size_t index : cell->second)
+                if (GroundDistance(p, trees[index]) < .52f)
+                    return false;
     }
     else
         for (size_t i = 0; i < trees.size(); ++i)
@@ -581,13 +590,15 @@ std::wstring Game::TutorialObjective() const
         return L"찾아온 리아에게 다가가 E로 이야기를 나누세요.";
     default:
         return state.completed
-                   ? L"일을 마쳤습니다. 마을과 정비소를 자유롭게 둘러보세요."
+                   ? L"정비소로 돌아가 찾아온 손님의 이야기를 들어 보세요."
                    : L"밖으로 나가 자유롭게 조사하고, 같은 의뢰인인 리아에게 보고하세요.";
     }
 }
 
 Vec3 Game::InteractionPosition(int id) const
 {
+    if (id == 410)
+        return StoryClientPosition();
     if (id == 400 || id == 401)
         return Rpg::Record(id - 400);
     if (id == 402)
@@ -640,6 +651,8 @@ Vec3 Game::InteractionPosition(int id) const
 
 std::wstring Game::InteractionName(int id) const
 {
+    if (id == 410)
+        return L"찾아온 중계소 관리인 · 대화";
     if (id == 400 || id == 401)
         return L"숲길 기록 · 조사";
     if (id == 402)
@@ -691,6 +704,12 @@ int Game::NearestInteraction() const
             if (!actor || !scene.IsEnabled(actor->Id()))
                 return;
         }
+        if (id == 410)
+        {
+            auto* visitor = scene.Find(entityScene, "relay_client");
+            if (!visitor || !scene.IsEnabled(visitor->Id()))
+                return;
+        }
         Vec3 target = InteractionPosition(id);
         if (std::abs(target.y - state.player.y) > 1.2f)
             return;
@@ -703,6 +722,8 @@ int Game::NearestInteraction() const
     };
     if (state.inWorkshop)
     {
+        if (state.completed && storyClientArrival >= 1)
+            consider(410);
         for (int i = 201; i <= 206; ++i)
         {
             if (i == 205 && (state.villageEntered || state.tutorialStage < 3 ||
@@ -821,7 +842,7 @@ void Game::Interact()
             Say(L"리아",
                 L"좋은 아침이에요. 아직 작업 중이었군요. 마을에서 순찰등을 맡기는 사람들에게 여쭤 보니 이곳으로 가 보라고 하더라고요.");
             dialoguePages = {dialogue,
-                L"밤새 서쪽과 동쪽 거리의 순찰등 둘이 꺼졌어요. 그리고 북쪽 폐종대에서 울리지 않아야 할 종소리가 들렸어요. 방금 이 작은 장치도 같은 박자로 떨리지 않았나요?\n\n지금은 퍼지는 기색이 없으니 서두르지 않아도 돼요.",
+                L"밤새 중앙 광장 서쪽과 동쪽 가장자리의 순찰등 둘이 꺼졌어요. 그리고 북쪽 폐종대에서 울리지 않아야 할 종소리가 들렸어요. 방금 이 작은 장치도 같은 박자로 떨리지 않았나요?\n\n지금은 퍼지는 기색이 없으니 서두르지 않아도 돼요.",
                 L"등의 조절기를 확인하고, 폐종대에는 어떤 흔적이 남았는지 봐 주실래요? 방금 익힌 공구라면 수리할 수 있을 거예요.\n\n저는 광장에서 주민들을 살피고 있을게요. 어느 길부터 가든 괜찮아요. 돌아오면 제게 직접 이야기해 주세요."};
             acceptQuestAfterDialogue = true;
         }
@@ -875,14 +896,14 @@ void Game::Interact()
             next.completed = true;
             if (Commit(next))
                 Say(L"리아",
-                    L"두 순찰등도, 북쪽의 울림도 확인했구나. 고마워. 작은 정비 표식을 챙겨 둬. 오늘의 발견은 기록해 두었어.\n\n[의뢰 완료: 꺼진 불빛, 남은 울림 / 기념 정비 표식 획득]");
+                    L"두 순찰등도, 북쪽의 울림도 확인했구나. 고마워. 작은 정비 표식을 챙겨 둬. 오늘의 발견은 기록해 두었어. 정비소에 손님이 찾아간 것 같으니 돌아가는 길에 들러 봐.\n\n[의뢰 완료: 꺼진 불빛, 남은 울림 / 기념 정비 표식 획득]");
         }
         else if (!state.accepted)
             Say(L"리아",
                 L"아까 정비소에서 하던 이야기를 먼저 마칠까요? 제가 들은 이상 징후를 차근차근 설명해 드릴게요.");
         else
             Say(L"리아",
-                L"정비소에서 말했던 순찰등 둘과 북쪽 폐종대의 흔적을 살펴봐 주세요. 방금 익힌 접점 조절법이 도움이 될 거예요. 저는 여기서 주민들을 살피고 있을게요. 어느 길부터 가도 괜찮아요.");
+                L"정비소에서 말했던 중앙 광장 가장자리의 순찰등 둘과 북쪽 폐종대의 흔적을 살펴봐 주세요. 방금 익힌 접점 조절법이 도움이 될 거예요. 저는 여기서 주민들을 살피고 있을게요. 어느 길부터 가도 괜찮아요.");
     }
     else if (id >= 100 && id <= 101)
     {
@@ -907,7 +928,7 @@ void Game::Interact()
     }
     else if (id == 103)
         Say(L"마을 안내판",
-            L"에른하임 · 중앙 시청 / 상점가 / 시장 / 은행 / 성문\n\nWASD 이동 · 왼쪽 SHIFT 누른 채 달리기 · E 대화/조사\nTAB 기록 · 휠 확대/축소 · F5 저장 · F9 불러오기\n\n첫 목적지는 자유다. 리아는 분수 광장 서쪽, 순찰등은 중심가의 서쪽과 동쪽, 공명 흔적은 광장 북쪽 폐종대에 있다. 성문 네 곳은 모두 열려 있다.");
+            L"에른하임 · 중앙 시청 / 상점가 / 시장 / 은행 / 성문\n\nWASD 이동 · 왼쪽 SHIFT 누른 채 달리기 · E 대화/조사\nTAB 기록 · 휠 확대/축소 · F5 저장 · F9 불러오기\n\n첫 목적지는 자유다. 리아는 분수 광장 서쪽, 순찰등은 중앙 광장 서쪽과 동쪽 가장자리, 공명 흔적은 광장 북쪽 폐종대에 있다. 성문 네 곳은 모두 열려 있다.");
     else if (id == 104)
         Say(L"북쪽 숲길 표지",
             L"북문 너머 숲길은 서쪽 샛길과 깊은 숲으로 이어진다. 길을 벗어나 나무 사이를 살펴봐도 좋다.\n\n돌이 둥글게 놓인 빈터는 쉬어 갈 만한 곳이다. 발견하면 위치를 기록해 두자.");
@@ -955,7 +976,7 @@ bool Game::Store(const TutorialState& candidate)
         return false;
     std::ostringstream data;
     data.imbue(std::locale::classic());
-    data << "GRAY_DAWN_TUTORIAL 10\n"
+    data << "GRAY_DAWN_TUTORIAL 12\n"
          << std::setprecision(9) << candidate.player.x << ' ' << candidate.player.z << '\n'
          << candidate.inWorkshop << ' ' << candidate.introductionDone << ' '
          << candidate.tutorialStage << ' ' << candidate.villageEntered << '\n'
@@ -1042,13 +1063,13 @@ bool Game::Load(bool announce)
     if (savePath.empty())
         return false;
     std::ifstream file;
-    for (int format : {10, 9, 8, 7, 6, 5, 4, 3})
+    for (int format : {12, 11, 10, 9, 8, 7, 6, 5, 4, 3})
     {
         std::wstring path = savePath;
-        size_t at = path.find(L"tutorial_v10.sav");
+        size_t at = path.find(L"tutorial_v12.sav");
         if (at != std::wstring::npos)
             path.replace(at,
-                std::wstring(L"tutorial_v10.sav").size(),
+                std::wstring(L"tutorial_v12.sav").size(),
                 L"tutorial_v" + std::to_wstring(format) + L".sav");
         DWORD attributes = GetFileAttributesW(path.c_str());
         if (attributes == INVALID_FILE_ATTRIBUTES)
@@ -1075,7 +1096,7 @@ bool Game::Load(bool announce)
         static_cast<bool>(file >> magic >> version >> candidate.player.x >> candidate.player.z >>
                           inside >> introduction >> candidate.tutorialStage >> visited >>
                           accepted >> completed >> a >> b >> clue);
-    okay = okay && magic == "GRAY_DAWN_TUTORIAL" && (version >= 3 && version <= 10);
+    okay = okay && magic == "GRAY_DAWN_TUTORIAL" && (version >= 3 && version <= 12);
     if (okay && version >= 4)
     {
         int count = 0;
@@ -1149,7 +1170,7 @@ bool Game::Load(bool announce)
     candidate.inWorkshop = inside != 0;
     candidate.introductionDone = introduction != 0;
     candidate.villageEntered = visited != 0;
-    if (okay && version < 8)
+    if (okay && version < 12)
     {
         candidate.riaPosition = candidate.riaPhase == 2 ? Town::RiaStop() : TownArrival;
         if (candidate.riaPhase == 1)
@@ -1170,14 +1191,14 @@ bool Game::Load(bool announce)
                : candidate.riaPhase == 2 ? candidate.riaWaypoint == 4
                                          : candidate.riaWaypoint == 0) &&
            std::isfinite(candidate.riaPosition.x) && std::isfinite(candidate.riaPosition.z) &&
-           CanStand(candidate.riaPosition, false);
+           CanStand(candidate.riaPosition, false, false);
     candidate.accepted = accepted != 0;
     candidate.completed = completed != 0;
     candidate.lamps[0] = a != 0;
     candidate.lamps[1] = b != 0;
     candidate.clue = clue != 0;
-    if (okay && version < 10 && !candidate.inWorkshop && std::isfinite(candidate.player.x) &&
-        std::isfinite(candidate.player.z) && !CanStand(candidate.player, false))
+    if (okay && version <= 12 && !candidate.inWorkshop && std::isfinite(candidate.player.x) &&
+        std::isfinite(candidate.player.z) && !CanStand(candidate.player, false, false))
     {
         Vec3 old = candidate.player;
         bool found = false;
@@ -1186,7 +1207,7 @@ bool Game::Load(bool announce)
             {
                 float angle = step * .19634954f;
                 Vec3 p = old + Vec3(std::cos(angle) * radius, 0, std::sin(angle) * radius);
-                if (CanStand(p, false))
+                if (CanStand(p, false, false))
                 {
                     candidate.player = p;
                     found = true;
@@ -1200,7 +1221,7 @@ bool Game::Load(bool announce)
                                                                      candidate.player.y)) < .05f
                                  : candidate.player.y == 0) &&
            std::isfinite(candidate.player.x) && std::isfinite(candidate.player.z) &&
-           CanStand(candidate.player, candidate.inWorkshop);
+           CanStand(candidate.player, candidate.inWorkshop, false);
     okay = okay && (candidate.introductionDone == candidate.accepted) &&
            (candidate.introductionDone == (candidate.tutorialStage == 5)) &&
            (!candidate.villageEntered || candidate.introductionDone) &&
@@ -1213,6 +1234,17 @@ bool Game::Load(bool announce)
     if (okay)
     {
         state = candidate;
+        navigationOwner = -1;
+        navigationPending = false;
+        navigationOpen = {};
+        storyClientArrival = state.rpg.chapterAccepted ? 1.0f : 0;
+        InitializeTraffic();
+        for (auto& v : villagers)
+        {
+            v.path.clear();
+            v.pathStop = 0;
+            v.pause = 0;
+        }
         ResetCombat();
         camera = state.player + Vec3(0, 0.6f, 0);
         ClearInput();
@@ -1638,6 +1670,7 @@ void Game::DrawWorkshop(Renderer& r)
         Workshop::DrawResidence(r);
     }
 
+    DrawStoryClient(r);
     r.SetSurface(Surface::Plain);
     if (!state.villageEntered && state.tutorialStage >= 3 &&
         (state.tutorialStage >= 4 || clientArrivalTime >= 1))
@@ -1684,6 +1717,10 @@ void Game::DrawWorld(Renderer& r)
     {
         ActorScope group(r, "outskirts", {}, true);
         Town::DrawOutskirts(r);
+    }
+    {
+        ActorScope vehicles(r, "vehicles", {}, true);
+        DrawTraffic(r);
     }
     // Small curved grass blades only near the player; no tufts on roads, bridges or solid objects.
     r.SetSurface(Surface::GrassBlade);
@@ -1815,29 +1852,9 @@ void Game::DrawWorld(Renderer& r)
         r.Cylinder(wheel, wheel + d * 1.1f, 0.045f, Color(0.30f, 0.23f, 0.16f));
         r.Box(wheel + d * 1.13f, Vec3(0.65f, 0.15f, 0.35f), Color(0.35f, 0.26f, 0.16f));
     }
-    r.SetSurface(Surface::Metal);
-    for (int i = 0; i < 2; ++i)
     {
-        Vec3 p = LampPositions[i];
-        bool lit = state.lamps[i];
-        Color brass(0.56f, 0.39f, 0.20f), iron(0.21f, 0.26f, 0.25f);
-        r.Cylinder(Vec3(p.x, 0, p.z), p, 0.09f, iron);
-        r.Cylinder(Vec3(p.x, 0, p.z), Vec3(p.x, 0.18f, p.z), 0.27f, brass);
-        r.Ellipsoid(p,
-            Vec3(0.22f, 0.35f, 0.22f),
-            lit ? Color(1, 0.65f, 0.27f) : Color(0.21f, 0.27f, 0.29f),
-            lit ? 1.0f : 0);
-        r.Torus(p + Vec3(0, 0.25f, 0), Vec3(0, 1, 0), 0.28f, 0.045f, brass);
-        r.Torus(p - Vec3(0, 0.25f, 0), Vec3(0, 1, 0), 0.24f, 0.045f, brass);
-        for (int rib = 0; rib < 4; ++rib)
-        {
-            float a = rib * 1.5707963f;
-            Vec3 d(std::cos(a) * 0.25f, 0, std::sin(a) * 0.25f);
-            r.Cylinder(p + d - Vec3(0, 0.25f, 0), p + d + Vec3(0, 0.25f, 0), 0.025f, brass);
-        }
-        r.Cone(p + Vec3(0, 0.29f, 0), 0.40f, 0.25f, iron, 12);
-        if (i < 2)
-            r.Ring(Vec3(p.x, 0.09f, p.z), 0.85f, 0.06f, lit ? Teal : Gold, 0.7f);
+        ActorScope lamps(r, "street_lamps", {}, true);
+        Town::DrawStreetLamps(r, state.lamps[0], state.lamps[1]);
     }
     r.Box(CluePosition + Vec3(0, 0.3f, 0), Vec3(2.0f, 0.6f, 1.4f), Color(0.32f, 0.37f, 0.35f));
     r.Box(CluePosition + Vec3(-0.85f, 1.3f, 0),
@@ -1950,8 +1967,8 @@ void Game::DrawHud(Renderer& r)
     {
         if (state.player.z > 151 && state.player.z < 188 && std::abs(state.player.x) < 42)
             area = L"에른하임 · 남문 외곽 시장";
-        else if (state.player.x > 68 && state.player.x < 140 && state.player.z > 150 &&
-                 state.player.z < 199)
+        else if (state.player.x > 60 && state.player.x < 184 && state.player.z > 150 &&
+                 state.player.z < 211)
             area = L"에른하임 · 논과 밭";
         else if (Town::DistrictAt(state.player) == Town::District::Affluent)
             area = L"에른하임 · 고급 주거지";
@@ -1989,7 +2006,13 @@ void Game::DrawHud(Renderer& r)
             r.Text(336,
                 714,
                 state.completed
-                    ? L"일을 마쳤습니다. 정비소에서 쉬거나 오른쪽 문으로 다시 나갈 수 있습니다."
+                    ? (!state.rpg.chapterAccepted
+                              ? L"찾아온 손님이 있습니다. 중계소 관리인에게 다가가 E로 대화하세요."
+                          : state.rpg.chapterReported
+                              ? L"현장 보고를 마쳤습니다. 정비와 남은 숲 탐사를 이어갈 수 있습니다."
+                          : state.rpg.relayFixed
+                              ? L"중계 장치를 복구했습니다. 기다리는 관리인에게 발견한 사실을 전하세요."
+                              : L"북문 너머 중계 장치를 살펴보세요. 손님은 정비소에서 기다립니다.")
                 : state.introductionDone
                     ? L"오른쪽 문에서 E로 마을에 나가세요. 리아도 함께 나와 광장으로 이동합니다."
                     : TutorialObjective(),
@@ -2004,9 +2027,11 @@ void Game::DrawHud(Renderer& r)
         r.Text(1153, 44, L"꺼진 불빛, 남은 울림", 24, Gold);
         r.Text(1153,
             84,
-            state.completed ? L"의뢰 완료 · 북문 너머 숲 자유 탐사"
-            : Ready(state)  ? L"조사 완료 · 광장 서쪽 리아에게 보고"
-                            : L"자유로운 순서로 조사 후 리아에게 보고",
+            state.completed
+                ? (state.rpg.chapterAccepted ? L"리아의 의뢰 완료 · 마을의 불빛이 돌아왔습니다."
+                                             : L"의뢰 완료 · 정비소를 찾아온 손님 만나기")
+            : Ready(state) ? L"조사 완료 · 광장 서쪽 리아에게 보고"
+                           : L"자유로운 순서로 조사 후 리아에게 보고",
             17,
             Paper,
             390);
@@ -2022,50 +2047,71 @@ void Game::DrawHud(Renderer& r)
         check(129, state.lamps[0], L"서쪽 순찰등 복구");
         check(163, state.lamps[1], L"동쪽 순찰등 복구");
         check(197, state.clue, L"북쪽 폐종대의 공명 조사");
-        r.Panel(1370, 292, 200, 180, Ink);
-        r.Text(1382, 300, L"주변 지도 · N ↗", 15, Gold);
-        auto map = [&](Vec3 p, Color color, float size)
         {
-            Vec3 relative = p - state.player;
-            float x = 1470 + (relative.x - relative.z) * 1.7f,
-                  y = 390 + (relative.x + relative.z) * 0.95f;
-            if (x < 1378 || x > 1562 || y < 336 || y > 461)
-                return;
-            r.Panel(x - size / 2, y - size / 2, size, size, color);
-        };
-        for (int z = -24; z <= 24; z += 3)
-            for (int x = -24; x <= 24; x += 3)
+            ActorScope minimap(r, "minimap");
+            if (minimapRoads.size() > 1024)
+                for (auto it = minimapRoads.begin(); it != minimapRoads.end();)
+                {
+                    if (std::abs(it->first.first * 3 - state.player.x) > 40 ||
+                        std::abs(it->first.second * 3 - state.player.z) > 40)
+                        it = minimapRoads.erase(it);
+                    else
+                        ++it;
+                }
+            r.Panel(1370, 292, 200, 180, Ink);
+            r.Text(1382, 300, L"주변 지도 · N ↗", 15, Gold);
+            auto map = [&](Vec3 p, Color color, float size)
             {
-                Vec3 p = state.player + Vec3(float(x), 0, float(z));
-                if ((Town::InTown(p) ? Town::RoadDistance(p) < .3f
-                                     : OpenWorld::TrailDistance(p) < 3))
-                    map(p, Color(0.36f, 0.33f, 0.24f), 3);
-            }
-        for (int i = -int(Town::Wall); i <= int(Town::Wall); i += 2)
-            if (std::abs(i) > 7)
-            {
-                map(Vec3(float(i), 0, -Town::Wall), Color(.48f, .48f, .43f), 2);
-                map(Vec3(float(i), 0, Town::Wall), Color(.48f, .48f, .43f), 2);
-                map(Vec3(-Town::Wall, 0, float(i)), Color(.48f, .48f, .43f), 2);
-                map(Vec3(Town::Wall, 0, float(i)), Color(.48f, .48f, .43f), 2);
-            }
-        for (const auto& h : houses)
-            map(h.center, Color(0.51f, 0.48f, 0.39f), 6);
-        for (int i = 0; i < 2; ++i)
-            map(LampPositions[i], state.lamps[i] ? Teal : Gold, 5);
-        map(InteractionPosition(300), ShopOpen(0) ? Gold : Color(.4f, .4f, .38f), 5);
-        map(InteractionPosition(301), ShopOpen(1) ? Gold : Color(.4f, .4f, .38f), 5);
-        for (int i : {1, 3, 4, 23})
-            if (!villagers[i].inside)
-                map(villagers[i].position, Teal, 4);
-        map(CluePosition, Teal, 5);
-        map(state.riaPosition, Gold, 6);
-        map(state.player, Paper, 7);
-        int cx = int(std::floor(state.player.x / 72)), cz = int(std::floor(state.player.z / 72));
-        for (int z = cz - 1; z <= cz + 1; ++z)
-            for (int x = cx - 1; x <= cx + 1; ++x)
-                if (state.forestDiscoveries.count(std::make_pair(x, z)))
-                    map(Vec3(x * 72.0f + 36, 0, z * 72.0f + 36), Teal, 5);
+                Vec3 relative = p - state.player;
+                float x = 1470 + (relative.x - relative.z) * 1.7f,
+                      y = 390 + (relative.x + relative.z) * 0.95f;
+                if (x < 1378 || x > 1562 || y < 336 || y > 461)
+                    return;
+                r.Panel(x - size / 2, y - size / 2, size, size, color);
+            };
+            for (int z = -24; z <= 24; z += 3)
+                for (int x = -24; x <= 24; x += 3)
+                {
+                    auto key = std::make_pair(int(std::floor(state.player.x / 3)) + x / 3,
+                        int(std::floor(state.player.z / 3)) + z / 3);
+                    Vec3 p(key.first * 3.0f, 0, key.second * 3.0f);
+                    auto found = minimapRoads.find(key);
+                    if (found == minimapRoads.end())
+                        found = minimapRoads
+                                    .emplace(key,
+                                        Town::RoadDistance(p) < .3f ||
+                                            (!Town::InTown(p) && OpenWorld::TrailDistance(p) < 3))
+                                    .first;
+                    if (found->second)
+                        map(p, Color(0.36f, 0.33f, 0.24f), 3);
+                }
+            for (int i = -int(Town::Wall); i <= int(Town::Wall); i += 2)
+                if (std::abs(i) > 9)
+                {
+                    map(Vec3(float(i), 0, -Town::Wall), Color(.48f, .48f, .43f), 2);
+                    map(Vec3(float(i), 0, Town::Wall), Color(.48f, .48f, .43f), 2);
+                    map(Vec3(-Town::Wall, 0, float(i)), Color(.48f, .48f, .43f), 2);
+                    map(Vec3(Town::Wall, 0, float(i)), Color(.48f, .48f, .43f), 2);
+                }
+            for (const auto& h : houses)
+                map(h.center, Color(0.51f, 0.48f, 0.39f), 6);
+            for (int i = 0; i < 2; ++i)
+                map(LampPositions[i], state.lamps[i] ? Teal : Gold, 5);
+            map(InteractionPosition(300), ShopOpen(0) ? Gold : Color(.4f, .4f, .38f), 5);
+            map(InteractionPosition(301), ShopOpen(1) ? Gold : Color(.4f, .4f, .38f), 5);
+            for (int i : {1, 3, 4, 23})
+                if (!villagers[i].inside)
+                    map(villagers[i].position, Teal, 4);
+            map(CluePosition, Teal, 5);
+            map(state.riaPosition, Gold, 6);
+            map(state.player, Paper, 7);
+            int cx = int(std::floor(state.player.x / 72)),
+                cz = int(std::floor(state.player.z / 72));
+            for (int z = cz - 1; z <= cz + 1; ++z)
+                for (int x = cx - 1; x <= cx + 1; ++x)
+                    if (state.forestDiscoveries.count(std::make_pair(x, z)))
+                        map(Vec3(x * 72.0f + 36, 0, z * 72.0f + 36), Teal, 5);
+        }
     }
 
     if (diagnostics)
@@ -2119,7 +2165,7 @@ void Game::DrawHud(Renderer& r)
         r.Text(338,
             240,
             state.introductionDone
-                ? L"서쪽·동쪽 거리의 순찰등을 복구하고, 북쪽 폐종대의 공명을 조사한다.\n조사 순서와 이동 경로는 자유다. 마치면 광장의 리아에게 보고한다."
+                ? L"중앙 광장 양쪽 가장자리의 순찰등을 복구하고, 북쪽 폐종대의 공명을 조사한다.\n조사 순서와 이동 경로는 자유다. 마치면 광장의 리아에게 보고한다."
                 : L"익숙한 정비소에서 하루를 시작한다. 이동과 공구 사용을 익히고\n작은 조절기를 손보는 동안 마을의 손님이 찾아온다.",
             22,
             Paper,
@@ -2129,14 +2175,14 @@ void Game::DrawHud(Renderer& r)
             r.Text(338,
                 340,
                 std::wstring(state.lamps[0] ? L"[완료]" : L"[미발견]") +
-                    L" 서쪽 순찰등  ·  서쪽 순환도로",
+                    L" 서쪽 순찰등  ·  중앙 광장 가장자리",
                 22,
                 state.lamps[0] ? Teal : Paper,
                 920);
             r.Text(338,
                 388,
                 std::wstring(state.lamps[1] ? L"[완료]" : L"[미발견]") +
-                    L" 동쪽 순찰등  ·  동쪽 순환도로",
+                    L" 동쪽 순찰등  ·  중앙 광장 가장자리",
                 22,
                 state.lamps[1] ? Teal : Paper,
                 920);
@@ -2180,9 +2226,9 @@ void Game::DrawHud(Renderer& r)
                 : TutorialObjective();
         if (state.completed)
         {
-            status = !state.rpg.chapterAccepted  ? L"다음 의뢰: 광장의 리아와 대화"
+            status = !state.rpg.chapterAccepted  ? L"다음 의뢰: 정비소를 찾아온 손님과 대화"
                      : state.rpg.chapterReported ? L"메인 1장 현장 의뢰 완료 · 남은 숲 자유 탐사"
-                     : state.rpg.relayFixed      ? L"중계 장치 복구 완료 · 리아에게 직접 보고"
+                     : state.rpg.relayFixed ? L"중계 장치 복구 완료 · 정비소 관리인 손님에게 보고"
                                             : L"북문 너머 중계 장치 수리 · 모든 전투/기록은 선택";
         }
         r.Text(338, 516, status, 22, Gold, 920);
@@ -2265,12 +2311,17 @@ void Game::DrawHud(Renderer& r)
     }
 }
 
-bool Game::FindPath(Vec3 from, Vec3 to, std::vector<Vec3>& path) const
+bool Game::FindPath(Vec3 from, Vec3 to, std::vector<Vec3>& path, size_t owner)
 {
     path.clear();
+    navigationPending = false;
     const int edge = int(Town::Wall + 2), width = edge * 2 + 1, count = width * width;
     if (navigationLinks.empty())
-        navigationLinks.assign(count * 4, -1);
+    {
+        navigationLinks.assign(count * 8, -1);
+        navigationDiagonals.assign(count, -1);
+        navigationPenalty.assign(count, -1);
+    }
     auto cell = [&](Vec3 p)
     {
         return (int(std::round(p.z)) + edge) * width + int(std::round(p.x)) + edge;
@@ -2286,65 +2337,147 @@ bool Game::FindPath(Vec3 from, Vec3 to, std::vector<Vec3>& path) const
     auto passage = [&](Vec3 a, Vec3 b)
     {
         int samples = (std::max)(1, int(std::ceil(Length(b - a) * 4)));
-        for (int i = 1; i <= samples; ++i)
-            if (!CanStand(a + (b - a) * (float(i) / samples), false))
+        for (int i = 0; i <= samples; ++i)
+        {
+            Vec3 p = a + (b - a) * (float(i) / samples);
+            if (!WalkableStreet(p) || !CanStand(p, false, false))
                 return false;
+        }
         return true;
     };
-    if (!inBounds(from) || !inBounds(to) || !CanStand(to, false))
+    if (!inBounds(from) || !inBounds(to) || !CanStand(to, false, false) || !WalkableStreet(to))
+    {
+        navigationOwner = -1;
         return false;
+    }
     int start = cell(from), finish = cell(to);
     if (!passage(from, point(start)) || !passage(point(finish), to))
-        return false;
-
-    struct Node
     {
-        int id, priority;
+        navigationOwner = -1;
+        return false;
+    }
 
-        bool operator<(const Node& b) const
-        {
-            return priority > b.priority;
-        }
-    };
-
-    std::priority_queue<Node> open;
-    std::vector<int> cost(count, (std::numeric_limits<int>::max)()), parent(count, -1);
+    navigationPending = true;
+    bool fresh = navigationOwner != int(owner) || GroundDistance(navigationFrom, from) > .2f ||
+                 GroundDistance(navigationTo, to) > .2f;
+    if (fresh)
+    {
+        navigationOwner = int(owner);
+        navigationFrom = from;
+        navigationTo = to;
+        navigationOpen = {};
+        navigationCost.assign(count, (std::numeric_limits<int>::max)());
+        navigationParent.assign(count, -1);
+    }
+    auto& open = navigationOpen;
+    auto& cost = navigationCost;
+    auto& parent = navigationParent;
     auto heuristic = [&](int id)
     {
-        return std::abs(id % width - finish % width) + std::abs(id / width - finish / width);
+        int x = std::abs(id % width - finish % width), z = std::abs(id / width - finish / width);
+        return 10 * (x + z) - 6 * (std::min)(x, z);
     };
-    cost[start] = 0;
-    open.push({start, heuristic(start)});
+    if (fresh)
+    {
+        cost[start] = 0;
+        open.push({start, heuristic(start)});
+    }
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(700);
+    int expanded = 0;
+    bool reached = false;
     while (!open.empty())
     {
-        Node node = open.top();
+        if (++expanded > 96 || (expanded % 8 == 0 && std::chrono::steady_clock::now() >= deadline))
+            return false;
+        NavigationNode node = open.top();
         open.pop();
         int current = node.id;
         if (node.priority != cost[current] + heuristic(current))
             continue;
         if (current == finish)
+        {
+            reached = true;
             break;
+        }
         Vec3 p = point(current);
         int directionIndex = 0;
-        for (Vec3 step : {Vec3(1, 0, 0), Vec3(-1, 0, 0), Vec3(0, 0, 1), Vec3(0, 0, -1)})
+        for (Vec3 step : {Vec3(1, 0, 0),
+                 Vec3(-1, 0, 0),
+                 Vec3(0, 0, 1),
+                 Vec3(0, 0, -1),
+                 Vec3(1, 0, 1),
+                 Vec3(-1, 0, 1),
+                 Vec3(1, 0, -1),
+                 Vec3(-1, 0, -1)})
         {
-            int link = current * 4 + directionIndex++;
+            int link = current * 8 + directionIndex++;
+            bool diagonal = step.x != 0 && step.z != 0;
+            if (diagonal && !villagers[owner].takesShortcuts)
+            {
+                if (navigationDiagonals[current] < 0)
+                {
+                    int mask = 0;
+                    for (const auto& road : Town::Roads())
+                    {
+                        Vec3 d = p - road.center;
+                        if (std::abs(road.forward.x) < .1f || std::abs(road.forward.z) < .1f ||
+                            std::abs(Dot(d, road.right)) >= road.size.x * .5f - .2f ||
+                            std::abs(Dot(d, road.forward)) >= road.size.z * .5f)
+                            continue;
+                        int bit = 0;
+                        for (Vec3 diagonalStep :
+                            {Vec3(1, 0, 1), Vec3(-1, 0, 1), Vec3(1, 0, -1), Vec3(-1, 0, -1)})
+                        {
+                            if (std::abs(Dot(Normalize(diagonalStep), road.forward)) > .85f)
+                                mask |= 1 << bit;
+                            ++bit;
+                        }
+                    }
+                    navigationDiagonals[current] = static_cast<signed char>(mask);
+                }
+                if (!(navigationDiagonals[current] & (1 << (directionIndex - 5))))
+                    continue;
+            }
+            int stepCost = diagonal ? 14 : 10;
             Vec3 q = p + step;
             if (!inBounds(q))
                 continue;
             int next = cell(q);
-            if (cost[next] <= cost[current] + 1)
+            if (navigationPenalty[next] < 0)
+            {
+                int penalty = 0;
+                if (Length(q) > Town::Plaza)
+                    for (size_t roadIndex = 0; roadIndex < 12; ++roadIndex)
+                    {
+                        const auto& road = Town::Roads()[roadIndex];
+                        Vec3 d = q - road.center;
+                        if (road.size.x >= 8 &&
+                            std::abs(Dot(d, road.right)) < road.size.x * .5f - 1 &&
+                            std::abs(Dot(d, road.forward)) < road.size.z * .5f)
+                            penalty = 12;
+                    }
+                navigationPenalty[next] = static_cast<signed char>(penalty);
+            }
+            stepCost += villagers[owner].takesShortcuts ? navigationPenalty[next] / 3
+                                                        : navigationPenalty[next];
+            if (cost[next] <= cost[current] + stepCost)
                 continue;
             if (navigationLinks[link] < 0)
-                navigationLinks[link] = passage(p, q) ? 1 : 0;
+                navigationLinks[link] =
+                    passage(p, q) && (!diagonal || (passage(p, p + Vec3(step.x, 0, 0)) &&
+                                                       passage(p, p + Vec3(0, 0, step.z))))
+                        ? 1
+                        : 0;
             if (navigationLinks[link] == 0)
                 continue;
-            cost[next] = cost[current] + 1;
+            cost[next] = cost[current] + stepCost;
             parent[next] = current;
             open.push({next, cost[next] + heuristic(next)});
         }
     }
-    if (cost[finish] == (std::numeric_limits<int>::max)())
+    navigationOwner = -1;
+    navigationPending = false;
+    if (!reached)
         return false;
     path.push_back(to);
     for (int id = finish; id != start; id = parent[id])
@@ -2364,7 +2497,7 @@ void Game::BuildRoutine(Villager& v, size_t index)
                 for (int x = -radius; x <= radius; ++x)
                 {
                     Vec3 q = p + Vec3(float(x), 0, float(z));
-                    if (CanStand(q, false))
+                    if (WalkableStreet(q) && CanStand(q, false, false))
                         return q;
                 }
         return TownArrival;
@@ -2459,9 +2592,10 @@ void Game::ResetProgress()
             BuildRoutine(villagers[i], i);
     world.Update(state.player);
     ClearInput();
-    toast = attributes != INVALID_FILE_ATTRIBUTES
-                ? L"새 게임으로 초기화했습니다. 이전 v10 저장은 .reset-backup에 보관했습니다."
-                : L"새 게임으로 초기화했습니다. 기존 v7/v6/v5/v4/v3 저장은 그대로 보존했습니다.";
+    toast =
+        attributes != INVALID_FILE_ATTRIBUTES
+            ? L"새 게임으로 초기화했습니다. 이전 v12 저장은 .reset-backup에 보관했습니다."
+            : L"새 게임으로 초기화했습니다. 기존 v11/v10/v9/v8/v7/v6/v5/v4/v3 저장은 그대로 보존했습니다.";
     toastTime = 7;
 }
 
@@ -2580,7 +2714,7 @@ void Game::FinishRepair()
     if (target == 402)
     {
         Say(L"중계 장치 복구",
-            L"끊어진 접점을 잇자 장치가 안정됐다. 기상 변화 기록과 외부 조작 흔적이 남아 있다. 경험치 100 획득. 리아에게 발견한 사실을 직접 전할 수 있다.");
+            L"끊어진 접점을 잇자 장치가 안정됐다. 기상 변화 기록과 외부 조작 흔적이 남아 있다. 경험치 100 획득. 정비소를 찾아온 중계소 관리인에게 이 박자를 전하자.");
     }
     else if (target == 201)
     {
@@ -2648,6 +2782,8 @@ void Game::PrepareAssets(Renderer& r, const std::function<void()>& refresh)
     DrawWorkshop(r);
     Workshop::DrawResidence(r);
     DrawWorld(r);
+    Town::DrawStreetLamps(r, false, false);
+    Town::DrawStreetLamps(r, true, true);
     world.PrepareAssets(r);
     auto runtime = enemies;
     for (auto& enemy : enemies)
@@ -2701,7 +2837,7 @@ void Game::UpdatePlayer(float dt)
                 footstepDistance = 0;
                 bool soil = !Town::IsPaved(state.player);
                 for (float z : OpenWorld::BridgeSites())
-                    if (std::abs(state.player.z - z) < 1.8f &&
+                    if (std::abs(state.player.z - z) < OpenWorld::BridgeHalfWidth(z) &&
                         std::abs(state.player.x - OpenWorld::StreamX(z)) < 4.5f)
                         soil = false;
                 if (soil && footsteps.size() < 20)
@@ -2794,6 +2930,8 @@ void Game::UpdateVillager(size_t index, float dt)
                        plan.activity != v.behavior.activity || plan.inside != v.behavior.inside;
         if (changed)
         {
+            if (navigationOwner == int(index))
+                navigationOwner = -1;
             v.behavior = plan;
             v.behaviorReady = true;
             v.path.clear();
@@ -2803,7 +2941,11 @@ void Game::UpdateVillager(size_t index, float dt)
         float remaining = GroundDistance(v.position, plan.destination);
         v.inside = plan.inside && remaining < .4f;
         if (remaining < .35f && plan.activity != NpcBehavior::Activity::Patrol)
+        {
+            if (navigationOwner == int(index))
+                navigationOwner = -1;
             return;
+        }
         if (v.pause > 0)
         {
             v.pause -= dt;
@@ -2811,20 +2953,23 @@ void Game::UpdateVillager(size_t index, float dt)
         }
         if (v.pathStop >= v.path.size())
         {
+            if (navigationOwner >= 0 && navigationOwner != int(index))
+                return;
             if (plannedPath)
                 return;
             plannedPath = true;
             v.pathStop = 0;
-            Vec3 goal = plan.destination;
-            if (remaining < .35f && plan.activity == NpcBehavior::Activity::Patrol)
+            Vec3 goal = navigationOwner == int(index) ? navigationTo : plan.destination;
+            if (navigationOwner != int(index) && remaining < .35f &&
+                plan.activity == NpcBehavior::Activity::Patrol)
             {
                 ++v.routineStop;
                 goal = std::abs(goal.z) > Town::Wall - 12
                            ? goal + Vec3(v.routineStop % 2 ? 8.0f : 0, 0, 0)
                            : goal + Vec3(0, 0, v.routineStop % 2 ? 8.0f : 0);
             }
-            if (!FindPath(v.position, goal, v.path))
-                v.pause = 5;
+            if (!FindPath(v.position, goal, v.path, index))
+                v.pause = navigationPending ? 0 : 5;
         }
         if (v.pathStop < v.path.size())
         {
@@ -2834,15 +2979,7 @@ void Game::UpdateVillager(size_t index, float dt)
                 ++v.pathStop;
             else
             {
-                Vec3 direction = Normalize(delta),
-                     p = v.position + direction * (std::min)(distance, dt * 1.6f);
-                if (CanStand(p, false) && GroundDistance(p, state.player) > .65f)
-                {
-                    v.position = p;
-                    v.direction = direction;
-                    v.moving = true;
-                    v.stride += dt * 4.8f;
-                }
+                MoveResident(v, index, v.path[v.pathStop], v.takesShortcuts ? 1.6f : 1.3f, dt);
             }
         }
         return;
@@ -2856,16 +2993,22 @@ void Game::UpdateVillager(size_t index, float dt)
     }
     if (v.pathStop >= v.path.size())
     {
+        if (navigationOwner >= 0 && navigationOwner != int(index))
+            return;
         if (plannedPath)
             return;
         plannedPath = true;
-        v.activity = (v.activity + 1) % 4;
-        v.pause = 3.0f + float((&v - &villagers[0]) % 4) * 1.5f;
-        v.routineStop = (v.routineStop + 1) % v.routine.size();
-        v.goal = v.routine[v.routineStop];
-        v.pathStop = 0;
-        if (!FindPath(v.position, v.goal, v.path))
-            v.pause = 8;
+        if (navigationOwner != int(index))
+        {
+            v.activity = (v.activity + 1) % 4;
+            v.routineStop = (v.routineStop + 1) % v.routine.size();
+            v.goal = v.routine[v.routineStop];
+            v.pathStop = 0;
+        }
+        if (FindPath(v.position, v.goal, v.path, index))
+            v.pause = 3.0f + float(index % 4) * 1.5f;
+        else
+            v.pause = navigationPending ? 0 : 8;
         return;
     }
     Vec3 delta = v.path[v.pathStop] - v.position;
@@ -2875,22 +3018,30 @@ void Game::UpdateVillager(size_t index, float dt)
         ++v.pathStop;
         return;
     }
-    Vec3 direction = Normalize(delta),
-         p = v.position + direction * (std::min)(distance, dt * (0.60f + v.phase * 0.005f));
-    if (CanStand(p, false) && GroundDistance(p, state.player) > 0.65f)
-    {
-        v.position = p;
-        v.direction = direction;
-        v.moving = true;
-        v.stride += dt * 2.8f;
-    }
+    MoveResident(v, index, v.path[v.pathStop], v.takesShortcuts ? 1.15f : .75f, dt);
 }
 
 void Game::InitializeScene()
 {
     scene.Reset();
+    navigationOwner = -1;
+    navigationPending = false;
+    navigationOpen = {};
+    navigationLinks.clear();
+    navigationDiagonals.clear();
+    navigationPenalty.clear();
+    storyClientArrival = state.rpg.chapterAccepted ? 1.0f : 0;
     houseActors.clear();
     treeActors.clear();
+    treeCells.clear();
+    for (size_t i = 0; i < trees.size(); ++i)
+        for (int z = int(std::floor((trees[i].z - .52f) / 4));
+            z <= int(std::floor((trees[i].z + .52f) / 4));
+            ++z)
+            for (int x = int(std::floor((trees[i].x - .52f) / 4));
+                x <= int(std::floor((trees[i].x + .52f) / 4));
+                ++x)
+                treeCells[{x, z}].push_back(i);
     outdoorScene = scene.Place(scene.Root().Id(), "outdoor", {}, false).Id();
     indoorScene = scene.Place(scene.Root().Id(), "workshop", {}, false).Id();
     hudScene = scene.Place(scene.Root().Id(), "hud", {}, false).Id();
@@ -2938,4 +3089,24 @@ void Game::InitializeScene()
                 {
                     UpdateVillager(i, dt);
                 });
+    InitializeTraffic();
+    for (size_t i = 0; i < vehicles.size(); ++i)
+    {
+        auto& actor = scene.Place(entityScene,
+            "car_" + std::to_string(i),
+            {vehicles[i].position, 0, 1},
+            false);
+        vehicles[i].actor = actor.Id();
+        actor.SetUpdate(
+            [this, i](float dt)
+            {
+                UpdateVehicle(i, dt);
+            });
+    }
+    scene.Place(entityScene, "relay_client", {StoryClientPosition(), 0, 1}, false)
+        .SetUpdate(
+            [this](float dt)
+            {
+                UpdateStoryClient(dt);
+            });
 }

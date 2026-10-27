@@ -24,6 +24,13 @@ void main()
         p.x += sin(phase * 1.3 + a_Glow) * phase * .18;
         p.z += cos(phase + a_Glow) * phase * .12;
     }
+    if (a_Surface == 18.0)
+    {
+        float cycle = fract(u_Time * .28 + a_Glow);
+        p.z -= cycle * 1.5;
+        p.x += sin(u_Time * .8 + a_Glow) * .18;
+        p.y += sin(cycle * 3.14159265) * .22;
+    }
     if (a_Surface == 15.0)
     {
         p.x += sin(u_Time * 3.0 + p.y * 5.0) * .018;
@@ -35,6 +42,6 @@ void main()
 
     if (a_Surface == 6.0 || a_Surface == 9.0 || a_Surface == 12.0)
         p.x += sin(u_Time * 1.3 + p.z * 0.7 + p.x * 0.4) * clamp(p.y * 0.025, 0.0, 0.12);
-    v_Glow = a_Surface == 17.0 ? 1.0 : a_Surface == 14.0 ? 0.0 : a_Glow;
+    v_Glow = (a_Surface == 17.0 || a_Surface == 18.0) ? 1.0 : a_Surface == 14.0 ? 0.0 : a_Glow;
     gl_Position = u_LightViewProjection * vec4(p, 1);
 }

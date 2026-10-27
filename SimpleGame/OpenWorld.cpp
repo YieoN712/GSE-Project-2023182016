@@ -2,6 +2,7 @@
 #include "OpenWorld.h"
 #include "Renderer.h"
 #include "Town.h"
+#include "Rpg.h"
 #include <cstdint>
 #include <algorithm>
 
@@ -123,6 +124,8 @@ bool OpenWorld::ObjectAt(int x, int z, ForestObject& o) const
         o.size *= .90f; // Reduce forest trees, not rocks or village trees.
     float width = (1.3f + float(o.kind % 3) * .40f) * o.size;
     o.radius = o.kind >= 2 ? width * 1.7f : o.kind == 0 ? o.size * .75f : .9f;
+    if (Rpg::ReservedStorySpace(o.position, o.radius))
+        return false;
     bool nearTown =
         std::abs(o.position.x) < Town::Wall + 80 && std::abs(o.position.z) < Town::Wall + 80;
     if (Distance(o.position, Town::Landmark(5).center) < 6.0f ||

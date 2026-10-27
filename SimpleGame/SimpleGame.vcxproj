@@ -185,6 +185,7 @@
     <ClCompile Include="Rpg.cpp" />
     <ClCompile Include="Workshop.cpp" />
     <ClCompile Include="ModelCache.cpp" />
+    <ClCompile Include="GameStory.cpp" />
     <ClCompile Include="GameTraffic.cpp" />
     <ClCompile Include="GameRpg.cpp" />
     <ClCompile Include="RepairMinigame.cpp" />

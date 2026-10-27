@@ -45,17 +45,22 @@ void Game::Attack()
             next.rpg.defeated.insert(id);
             next.rpg.drops[id] = enemy.position;
             Rpg::AddExperience(next.rpg, Rpg::EnemyExperience(id));
+            if (Rpg::AnimalTemperament(id) != Rpg::Temperament::Eroded)
+                next.rpg.collected.insert(id);
             // Death, experience and persistent loot availability are one transaction.
             if (!Commit(next))
                 return;
             enemy.health = 0;
             enemy.windup = 0;
-            toast = L"적 처치 · 경험치 +" + std::to_wstring(Rpg::EnemyExperience(id)) +
-                    L" · 남은 전리품은 E로 획득";
-            toastTime = 4;
+            toast = Rpg::AnimalTemperament(id) == Rpg::Temperament::Eroded
+                        ? L"침식된 동물 제압 · 경험치 +" + std::to_wstring(Rpg::EnemyExperience(id))
+                        : L"동물이 쓰러졌다.";
+            toastTime = 3;
         }
         else
         {
+            enemy.provoked = Rpg::AnimalTemperament(id) == Rpg::Temperament::Neutral;
+            enemy.fear = Rpg::AnimalTemperament(id) == Rpg::Temperament::Friendly ? 10.0f : 0;
             enemy.health -= stats.attack;
             enemy.hitFlash = .18f;
         }
@@ -90,7 +95,8 @@ void Game::UpdateCombat(float dt)
 bool Game::InteractRpg(int id)
 {
     TutorialState next = state;
-    if (id == 410 && state.completed && state.inWorkshop && storyClientArrival >= 1)
+    if (id == 410 && state.completed && state.rpg.clientWaiting && state.inWorkshop &&
+        storyClientArrival >= 1)
     {
         if (!state.rpg.chapterAccepted)
         {
@@ -99,32 +105,40 @@ bool Game::InteractRpg(int id)
             {
                 std::wstring prior =
                     state.rpg.relayFixed
-                        ? L"이미 중계 장치를 손보셨다고요? 그 덕분에 계기판이 잠잠해졌군요. 현장에서 보신 것을 알려 주세요. 같은 작업을 다시 하실 필요는 없습니다."
-                    : state.rpg.records
-                        ? L"숲에서 남긴 기록도 가져오셨군요. 처음부터 다시 조사하실 필요는 없어요. 중계 장치의 접점 상태를 확인해 주시겠어요?"
-                        : L"북문 너머 중계 장치를 확인해 주시겠어요? 등불을 고치신 접점 조절법이면 될 겁니다. 숲길의 깨진 등잔과 결정도 눈에 띄면 기록해 주세요.";
-                Say(L"중계소 관리인 · 뜻밖의 방문",
-                    L"실례합니다. 광장의 불빛을 고쳤다는 분이 여기 계신다고 들었습니다. 저는 북쪽 중계소를 돌보는 사람입니다."
-                    L"\n\n어젯밤 기압이 급히 바뀐 뒤부터 계기가 흔들립니다. 그런데 멈춘 종과 같은 박자로 진동해서요. 누가 조정한 흔적인지도 확인하고 싶습니다.\n\n" +
+                        ? L"벌써 물길을 손보셨다고요? 고맙습니다. 같은 일을 다시 부탁드릴 필요는 없겠군요. 수리하면서 보신 것을 들려주시겠어요?"
+                        : L"북문 너머 숲길의 급수 중계기가 멈췄습니다. 약초꾼들이 쓰는 물통에 물이 차질 않아요. 밸브와 접점을 한번 봐 주시겠어요?";
+                Say(L"중계소 관리인 · 숲길의 작은 고장",
+                    L"안녕하세요. 광장 등불을 고쳐 주셨다지요? 저는 숲길의 물길과 중계 설비를 돌보는 사람입니다. 오늘은 작은 정비를 부탁드리러 왔어요.\n\n" +
                         prior +
-                        L"\n\n당장 퍼지는 이상은 없어 보이니 준비하고 가셔도 됩니다. 숲의 짐승과 고장 난 순찰기는 붉은 예고를 보고 피하세요. 싸움을 피해서 장치만 살펴도 됩니다. 저는 정비소에서 기다리겠습니다.");
+                        L"\n\n작은 공명석이 물살을 일정하게 맞춰 주는 장치예요. 접점을 맞추면 밸브가 다시 열릴 겁니다. 길의 동물들은 먼저 건드리지 않으면 대개 제 할 일을 해요. 수리가 끝나면 여기서 말씀해 주세요.");
             }
         }
         else if (state.rpg.relayFixed && !state.rpg.chapterReported)
         {
             next.rpg.chapterReported = true;
+            next.rpg.packReported = state.rpg.erosionPackSeen;
             next.coins = (std::min)(1000000, next.coins + 40);
             Rpg::AddExperience(next.rpg, 140);
             if (Commit(next))
-                Say(L"중계소 관리인 · 같은 박자의 흔적",
-                    L"장치가 다시 안정됐군요. 감사합니다. 접점은 손봤는데도 종과 같은 박자가 남아 있다고요? 단순한 고장으로만 볼 일은 아닌 것 같습니다.\n\n"
-                    L"기상 변화와 누군가 건드린 흔적은 따로 기록해 두겠습니다. 먼저 시설 기록과 대조해 볼게요. 더 알아낸 것이 있다면 이곳에서 이야기해 주세요.\n\n[현장 의뢰 보고 · 경험치 140 · 동전 40]");
+                Say(L"중계소 관리인 · 돌아온 물길",
+                    state.rpg.erosionPackSeen
+                        ? L"물이 다시 흐른다니 다행입니다. 그런데 안쪽 동물들에게서 심한 침식의 흔적을 보셨다고요? 평소 그 숲에서 보던 모습과는 다르군요. 그곳을 지나는 사람들에게 알려야겠습니다.\n\n무리를 모두 쓰러뜨리실 필요는 없어요. 어디서 보셨는지 기록부터 남겨 두지요. 작은 고장만은 아니었던 것 같습니다.\n\n[정비 의뢰 보고 · 경험치 140 · 동전 40]"
+                        : L"밸브가 열렸군요. 감사합니다. 이제 숲일을 하는 사람들도 물을 길을 수 있겠어요.\n\n검은 잔향이 남아 있다고요? 평소 보던 현상은 아닌데요. 더 알아보시더라도 위험하면 돌아오세요. 수리 보수는 먼저 드리겠습니다.\n\n[정비 의뢰 보고 · 경험치 140 · 동전 40]");
+        }
+        else if (state.rpg.erosionPackSeen && !state.rpg.packReported && state.rpg.chapterReported)
+        {
+            next.rpg.packReported = true;
+            if (Commit(next))
+                Say(L"중계소 관리인 · 숲 안쪽의 침식",
+                    L"평범한 동물들과는 확연히 달랐다고요? 그 정도의 침식이 무리 전체에 나타났다면 가볍게 볼 일이 아닙니다.\n\n말씀해 주신 위치를 표시해 두겠습니다. 숲을 지나는 사람들에게도 조심하라고 알려야겠어요. 무리와 억지로 싸우지 않고 돌아오신 것도 잘하셨습니다.");
         }
         else
             Say(L"중계소 관리인",
-                state.rpg.chapterReported
-                    ? L"밖에서 남긴 기록을 시설 장부와 대조하고 있습니다. 불빛과 멈춘 종이 같은 박자를 보인다는 점이 마음에 걸리는군요. 남은 숲길에서 발견한 것도 기록해 두세요."
-                    : L"북문 너머 중계 장치의 접점을 확인해 주세요. 정비소에서 쓰신 방법과 같습니다. 남은 기록을 모두 찾거나 숲의 적을 전부 쓰러뜨릴 필요는 없어요.");
+                state.rpg.packReported
+                    ? L"알려 주신 침식 구역을 기록해 두었습니다. 나머지 길을 둘러보시더라도 그 무리와 거리를 두세요."
+                : state.rpg.chapterReported
+                    ? L"급수 중계기는 잘 움직이고 있어요. 남아 있던 어두운 기운이 마음에 걸리는군요. 알아낸 것이 있다면 들려주세요."
+                    : L"숲길 급수 중계기의 밸브와 접점을 살펴봐 주세요. 동물들에게 먼저 손대지 않으면 조용히 지나갈 수 있을 겁니다.");
         return true;
     }
     if (id == 400 || id == 401)
@@ -148,8 +162,28 @@ bool Game::InteractRpg(int id)
         if (!state.rpg.relayFixed)
             StartRepair(402);
         else
-            Say(L"중계 장치",
-                L"장치가 안정된 울림을 낸다. 종과 닮은 박자가 희미하게 남아 있다. 정비소의 중계소 관리인에게 이 사실을 전하자.");
+            Say(L"급수 중계기",
+                L"물줄기가 일정하게 돌아왔다. 바닥 가까이 남은 어두운 잔향이 숲 안쪽으로 흐른다.");
+        return true;
+    }
+    if (id == 403)
+    {
+        Say(L"물소리 아래의 잔향",
+            L"검은 기운이 땅을 스치듯 흘러간다. 물길을 고친 뒤에도 남아 있는 울림이다. 숲 안쪽에서 같은 울림이 되돌아온다.");
+        return true;
+    }
+    if (id == 404)
+    {
+        if (DiscoverErosionPack())
+        {
+            bool living = false;
+            for (int animal = 4; animal < 8; ++animal)
+                living = living || !state.rpg.defeated.count(animal);
+            Say(L"숲 안쪽의 동물들",
+                living
+                    ? L"결정이 살과 뒤엉킨 채 몸을 뒤틀고 있다. 길에서 보던 평범한 동물들과는 다르다. 침식이 무리 전체에 깊게 번졌다.\n\n위치와 모습을 수첩에 남겼다. 가까이 가지 않고 돌아가 이 일을 알릴 수 있다."
+                    : L"주변 동물들은 이미 쓰러졌지만 남은 몸과 결정에서도 심각한 침식이 드러난다. 기록과 처치 사실은 그대로 남아 있다. 다시 싸울 필요 없이 이곳에서 발견한 것을 전할 수 있다.");
+        }
         return true;
     }
     if (id >= 500 && id < 508)
@@ -173,6 +207,7 @@ bool Game::InteractRpg(int id)
 
 void Game::DrawRpg(Renderer& r)
 {
+    DrawForestStory(r);
     const Color brass(.56f, .38f, .16f), teal(.20f, .65f, .62f);
     for (int id = 400; id <= 402; ++id)
     {
@@ -180,14 +215,32 @@ void Game::DrawRpg(Renderer& r)
         ActorScope device(r, "device_" + std::to_string(id), p);
         if (!r.Visible(p, 3))
             continue;
-        if (r.BeginModel(id == 402 ? "relay" : "field_record", p))
+        if (r.BeginModel(id == 402 ? "relay_water_v1" : "field_record", p))
         {
             r.SetSurface(Surface::Stone);
             r.Box(Vec3(0, .2f, 0), Vec3(1.2f, .4f, 1.2f), Color(.38f, .40f, .34f));
             r.SetSurface(Surface::Metal);
             r.Cylinder(Vec3(0, .4f, 0), Vec3(0, 1.2f, 0), .1f, brass);
             r.Torus(Vec3(0, 1, 0), Vec3(0, 0, 1), .4f, .06f, brass);
+            if (id == 402)
+            {
+                r.Cylinder(Vec3(-.45f, .45f, 0), Vec3(-.45f, 1.3f, 0), .18f, brass);
+                r.Cylinder(Vec3(-.45f, 1.3f, 0), Vec3(.55f, 1.3f, 0), .12f, brass);
+                r.Torus(Vec3(.15f, .7f, .32f), Vec3(0, 0, 1), .24f, .04f, brass);
+                r.Cylinder(Vec3(-.5f, .18f, .35f),
+                    Vec3(.5f, .18f, .35f),
+                    .1f,
+                    Color(.32f, .36f, .34f));
+            }
             r.EndModel();
+        }
+        if (id == 402 && state.rpg.relayFixed)
+        {
+            r.SetSurface(Surface::FountainWater);
+            r.Cylinder(p + Vec3(.55f, 1.3f, 0),
+                p + Vec3(.55f, .36f, 0),
+                .045f,
+                Color(.42f, .65f, .66f));
         }
         bool done =
             id == 402 ? state.rpg.relayFixed : (state.rpg.records & (1u << (id - 400))) != 0;
@@ -218,46 +271,99 @@ void Game::DrawRpg(Renderer& r)
             continue;
         if (enemy.windup > 0)
             r.Ring(p + Vec3(0, .06f, 0), 1.9f, .09f, Color(1, .15f, .08f), .6f);
-        Color body = enemy.hitFlash > 0 ? Color(1, .7f, .4f)
-                     : id % 2           ? brass
-                                        : Color(.32f, .25f, .20f);
-        if (r.BeginModel("enemy_" + std::to_string(id % 2) +
-                             (enemy.hitFlash > 0 ? "_hit" : "_normal"),
-                p))
+        bool eroded = Rpg::AnimalTemperament(id) == Rpg::Temperament::Eroded;
+        bool deer = id % 2 != 0;
+        Color body = enemy.hitFlash > 0 ? Color(.88f, .61f, .46f)
+                     : eroded           ? Color(.22f, .17f, .23f)
+                     : deer             ? Color(.58f, .43f, .28f)
+                                        : Color(.37f, .31f, .24f);
+        float yaw = std::atan2(-enemy.direction.x, -enemy.direction.z);
+        std::string key = std::string("fauna_body_v1_") + (eroded ? "eroded_" : "ordinary_") +
+                          (deer ? "deer_" : "boar_") + (enemy.hitFlash > 0 ? "hit" : "normal");
+        if (r.BeginModel(key, p, 1, 1, yaw))
         {
-            p = Vec3();
-            r.SetSurface(id % 2 ? Surface::Metal : Surface::Cloth);
-            r.Ellipsoid(p + Vec3(0, .7f, 0), Vec3(.48f, .48f, .64f), body);
-            r.Ellipsoid(p + Vec3(0, 1, -.5f), Vec3(.30f, .28f, .35f), body);
-            for (int side : {-1, 1})
-                for (int end : {-1, 1})
-                {
-                    Vec3 foot = p + Vec3(side * .32f, .12f, end * .4f);
-                    r.Cylinder(foot, foot + Vec3(0, .48f, 0), .10f, body);
-                }
-
-            r.SetSurface(id % 2 ? Surface::Metal : Surface::Cloth);
+            r.SetSurface(Surface::Cloth);
+            r.Ellipsoid(Vec3(0, .72f, 0),
+                deer ? Vec3(.37f, .42f, .64f) : Vec3(.49f, .43f, .65f),
+                body);
+            r.Ellipsoid(Vec3(0, 1.04f, -.5f),
+                deer ? Vec3(.20f, .29f, .30f) : Vec3(.30f, .25f, .35f),
+                body);
+            r.Ellipsoid(Vec3(0, .95f, -.77f), Vec3(.18f, .13f, .17f), Color(.25f, .21f, .18f));
             for (int side : {-1, 1})
             {
-                r.Cone(p + Vec3(side * .18f, 1.16f, -.51f), .10f, .23f, body, 10);
-                r.Ellipsoid(p + Vec3(side * .16f, 1.05f, -.80f),
-                    Vec3(.04f, .045f, .03f),
-                    id % 2 ? Color(.3f, .8f, .7f) : Color(.75f, .62f, .26f),
-                    .4f);
+                r.Ellipsoid(Vec3(side * .23f, 1.25f, -.48f), Vec3(.10f, .20f, .07f), body);
+                r.Ellipsoid(Vec3(side * .16f, 1.08f, -.73f),
+                    Vec3(.035f, .04f, .025f),
+                    eroded ? Color(.73f, .28f, .46f) : Color(.14f, .12f, .10f),
+                    eroded ? .35f : 0);
+                if (deer)
+                {
+                    Vec3 root(side * .14f, 1.25f, -.51f), tip(side * .32f, 1.80f, -.38f);
+                    r.Cylinder(root, tip, .035f, Color(.61f, .54f, .41f));
+                    r.Cylinder(root + (tip - root) * .55f,
+                        Vec3(side * .46f, 1.65f, -.53f),
+                        .025f,
+                        Color(.61f, .54f, .41f));
+                }
+                else
+                {
+                    r.Cylinder(Vec3(side * .17f, .87f, -.78f),
+                        Vec3(side * .24f, 1.03f, -.87f),
+                        .035f,
+                        Color(.72f, .68f, .55f));
+                }
             }
-            if (id % 2)
-                r.Torus(p + Vec3(0, .85f, 0), Vec3(0, 0, 1), .42f, .06f, Color(.23f, .26f, .25f));
-            else
-                r.Cylinder(p + Vec3(0, .70f, .55f), p + Vec3(.1f, .9f, 1), .08f, body);
+            r.Cylinder(Vec3(0, .75f, .56f), Vec3(.08f, .83f, .95f), deer ? .045f : .065f, body);
+            if (eroded)
+            {
+                r.SetSurface(Surface::Stone);
+                for (int crystal = 0; crystal < 5; ++crystal)
+                    r.Cone(Vec3((crystal % 2 ? -.24f : .20f), .94f, .45f - crystal * .2f),
+                        .14f,
+                        .43f + (crystal % 3) * .13f,
+                        Color(.27f, .16f, .34f),
+                        6,
+                        .18f);
+                r.Cylinder(Vec3(-.38f, .65f, -.20f),
+                    Vec3(.30f, .95f, .30f),
+                    .065f,
+                    Color(.45f, .24f, .46f));
+            }
             r.EndModel();
         }
-        p = enemy.position;
-        r.Box(p + Vec3(0, 1.55f, 0), Vec3(.9f, .06f, .08f), Color(.20f, .12f, .12f));
-        float ratio = float(enemy.health) / Rpg::EnemyHealth(id);
-        r.Box(p + Vec3(-.45f * (1 - ratio), 1.59f, 0),
-            Vec3(.9f * ratio, .06f, .08f),
-            Color(.72f, .22f, .12f));
+        r.SetSurface(Surface::Cloth);
+        for (int side : {-1, 1})
+            for (int end : {-1, 1})
+            {
+                float swing = enemy.moving
+                                  ? std::sin(enemy.stride + (side == end ? 0 : 3.14159265f)) * .18f
+                                  : 0;
+                Vec3 hip(side * (deer ? .25f : .33f), .67f, end * .39f);
+                Vec3 knee(side * (deer ? .26f : .34f), .36f, end * .39f + swing * .5f);
+                Vec3 foot(side * (deer ? .26f : .34f),
+                    .09f + (std::max)(0.0f, swing) * .35f,
+                    end * .39f + swing);
+                r.Cylinder(p + Town::Rotate(hip, yaw),
+                    p + Town::Rotate(knee, yaw),
+                    deer ? .065f : .09f,
+                    body);
+                r.Cylinder(p + Town::Rotate(knee, yaw),
+                    p + Town::Rotate(foot, yaw),
+                    deer ? .05f : .075f,
+                    body);
+            }
+        if (eroded || enemy.provoked || enemy.fear > 0 || enemy.hitFlash > 0)
+        {
+            r.SetSurface(Surface::Plain);
+            r.Box(p + Vec3(0, 2.04f, 0), Vec3(.9f, .05f, .08f), Color(.20f, .12f, .12f));
+            float ratio = float(enemy.health) / Rpg::EnemyHealth(id);
+            r.Box(p + Vec3(-.45f * (1 - ratio), 2.08f, 0),
+                Vec3(.9f * ratio, .05f, .08f),
+                enemy.fear > 0 ? Color(.65f, .61f, .34f) : Color(.72f, .22f, .12f));
+        }
     }
+
     if (attackFlash > 0)
     {
         Vec3 hand = state.player + Vec3(0, 1, 0);
@@ -303,26 +409,6 @@ void Game::DrawRpgHud(Renderer& r)
             std::to_wstring(state.herbs) + L")",
         15,
         Color(.9f, .85f, .7f));
-    if (state.completed)
-    {
-        std::wstring goal = !state.rpg.chapterAccepted  ? L"메인 1장 · 정비소에 찾아온 손님 만나기"
-                            : state.rpg.chapterReported ? L"현장 의뢰 완료 · 남은 숲 자유 탐사"
-                            : state.rpg.relayFixed
-                                ? L"중계 장치 복구 완료 · 정비소 손님에게 보고"
-                                : L"북문 너머 중계 장치 복구 · 전투와 기록은 선택";
-        r.Panel(30, 270, 420, 95, Color(.055f, .065f, .075f, .94f));
-        r.Text(45, 280, goal, 17, Color(.9f, .75f, .4f), 390);
-        if (state.rpg.chapterAccepted && !state.rpg.relayFixed)
-        {
-            Vec3 delta = Rpg::Relay() - state.player;
-            r.Text(45,
-                330,
-                L"중계 장치까지 " + std::to_wstring(int(Length(delta))) + L"m · 북문에서 숲길",
-                15,
-                Color(.9f, .85f, .7f),
-                390);
-        }
-    }
 }
 
 void Game::UpdateEnemy(int id, float dt)
@@ -330,23 +416,31 @@ void Game::UpdateEnemy(int id, float dt)
     if (state.inWorkshop || paused || journal || !dialogue.empty() || shop >= 0 ||
         repairTarget >= 0)
         return;
-    auto& enemy = enemies[id];
+    auto& animal = enemies[id];
     if (state.rpg.defeated.count(id))
         return;
-    enemy.hitFlash = (std::max)(0.0f, enemy.hitFlash - dt);
-    enemy.cooldown = (std::max)(0.0f, enemy.cooldown - dt);
-    float distance = Distance(state.player, enemy.position);
-    if (enemy.windup > 0)
+    auto temperament = Rpg::AnimalTemperament(id);
+    bool eroded = temperament == Rpg::Temperament::Eroded;
+    bool friendly = temperament == Rpg::Temperament::Friendly;
+    animal.hitFlash = (std::max)(0.0f, animal.hitFlash - dt);
+    animal.cooldown = (std::max)(0.0f, animal.cooldown - dt);
+    animal.fear = (std::max)(0.0f, animal.fear - dt);
+    animal.moving = false;
+    float distance = Distance(state.player, animal.position);
+    Vec3 home = Rpg::EnemySpawn(id);
+    if (!eroded && !friendly && distance > 12)
+        animal.provoked = false;
+    if (animal.windup > 0)
     {
-        enemy.windup -= dt;
-        if (enemy.windup <= 0)
+        animal.windup -= dt;
+        if (animal.windup <= 0)
         {
-            enemy.cooldown = 1.3f;
+            animal.cooldown = 1.3f;
             if (distance < 1.9f && hurtCooldown <= 0)
             {
                 TutorialState next = state;
                 int damage =
-                    (std::max)(2, (id % 2 ? 18 : 14) - Rpg::Stats(next.rpg.experience).defense);
+                    (std::max)(2, (eroded ? 18 : 10) - Rpg::Stats(next.rpg.experience).defense);
                 next.rpg.health -= damage;
                 bool fell = next.rpg.health <= 0;
                 if (fell)
@@ -361,68 +455,57 @@ void Game::UpdateEnemy(int id, float dt)
                 {
                     ResetCombat();
                     camera = state.player + Vec3(0, .6f, 0);
-                    Say(L"마을에서 회복",
-                        L"위험한 숲에서 물러나 정비소 앞에서 회복했다. 경험치와 발견 기록, 처치한 적과 전리품은 보존된다.");
+                    Say(L"정비소에서 회복",
+                        L"정비소 앞에서 정신을 차렸다. 발견과 의뢰 기록은 수첩에 남아 있다. 위험한 무리와 꼭 싸울 필요는 없다.");
                     return;
                 }
             }
         }
         return;
     }
-    Vec3 home = Rpg::EnemySpawn(id);
-    bool chasing = distance < 8 && Distance(state.player, home) < 12;
-    if (chasing && distance < 1.5f && enemy.cooldown <= 0)
+    bool chasing = !friendly && (eroded || animal.provoked) && distance < (eroded ? 8 : 11) &&
+                   Distance(state.player, home) < 14;
+    if (chasing && distance < 1.5f && animal.cooldown <= 0)
     {
-        enemy.windup = .65f;
+        animal.windup = .65f;
+        animal.direction = Normalize(state.player - animal.position);
         return;
     }
-    Vec3 goal = chasing ? state.player : home;
-    if (Distance(enemy.position, goal) > (chasing ? 1.1f : .15f))
+    bool fleeing =
+        friendly && animal.fear > 0 && distance < 11 && Distance(animal.position, home) < 13;
+    Vec3 goal = home;
+    float speed = .52f;
+    if (fleeing)
     {
-        Vec3 step = Normalize(goal - enemy.position) * ((id % 2 ? 1.4f : 1.8f) * dt);
-        Vec3 next = enemy.position + Vec3(step.x, 0, 0);
-        if (CanStand(next, false))
-            enemy.position = next;
-        next = enemy.position + Vec3(0, 0, step.z);
-        if (CanStand(next, false))
-            enemy.position = next;
+        Vec3 away = Normalize(animal.position - state.player);
+        if (Length(away) < .5f)
+            away = Vec3(1, 0, 0);
+        goal = animal.position + away * 4;
+        speed = 2.8f;
     }
-}
-
-Vec3 Game::StoryClientPosition() const
-{
-    const Vec3 door(6.0f, 0, 2.4f), waiting(1.8f, 0, .7f);
-    return door + (waiting - door) * Clamp(storyClientArrival, 0, 1);
-}
-
-void Game::UpdateStoryClient(float dt)
-{
-    if (!state.completed || !state.inWorkshop || paused || journal || !dialogue.empty() ||
-        shop >= 0 || repairTarget >= 0)
+    else if (chasing)
+    {
+        goal = state.player;
+        speed = eroded ? 1.8f : 1.6f;
+    }
+    else if (Distance(animal.position, home) < 6 && animal.fear <= 0 && !animal.provoked)
+    {
+        float phase = time * .16f + id * 1.9f;
+        goal = home + Vec3(std::sin(phase) * 2.3f, 0, std::cos(phase * .73f) * 1.8f);
+    }
+    if (Distance(animal.position, goal) < (chasing ? 1.1f : .25f))
         return;
-    if (state.rpg.chapterAccepted)
-        storyClientArrival = 1;
-    else
-        storyClientArrival = (std::min)(1.0f, storyClientArrival + dt / 3.5f);
-}
-
-void Game::DrawStoryClient(Renderer& r)
-{
-    if (!state.completed || !state.inWorkshop || storyClientArrival <= 0)
-        return;
-    Vec3 p = StoryClientPosition();
-    ActorScope visitor(r, "entity/relay_client", p);
-    bool walking = storyClientArrival < 1;
-    Characters::Draw(r,
-        p,
-        Color(.39f, .32f, .23f),
-        time * 4,
-        walking ? 1.0f : 0,
-        time,
-        CharacterRole::Keeper,
-        walking ? Normalize(Vec3(-4.2f, 0, -1.7f)) : Normalize(state.player - p));
-    r.SetSurface(Surface::Wood);
-    r.Box(p + Vec3(.34f, .65f, 0), Vec3(.28f, .38f, .16f), Color(.30f, .22f, .15f));
-    r.SetSurface(Surface::Metal);
-    r.Box(p + Vec3(.34f, .65f, .09f), Vec3(.12f, .04f, .025f), Color(.65f, .48f, .24f));
+    Vec3 desired = Normalize(goal - animal.position);
+    for (float turn : {0.0f, .65f, -.65f, 1.1f, -1.1f})
+    {
+        Vec3 direction = Town::Rotate(desired, turn);
+        Vec3 p = animal.position + direction * (speed * dt);
+        if (Distance(p, home) > 14.5f || Distance(p, state.player) < .65f || !CanStand(p, false))
+            continue;
+        animal.position = p;
+        animal.direction = direction;
+        animal.moving = true;
+        animal.stride += dt * speed * 4;
+        break;
+    }
 }

@@ -44,7 +44,8 @@ enum class Surface
     FallingLeaf,
     FountainWater,
     Brick,
-    Steam
+    Steam,
+    DarkEcho
 };
 
 class Renderer

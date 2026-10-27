@@ -181,6 +181,8 @@ void main()
     }
     else if (v_Surface == 17.0)
         surface = 1.0;
+    else if (v_Surface == 18.0)
+        surface = .75 + .25 * noise(uv * 3.0 + vec2(0.0, u_Time * .4));
     else if (v_Surface == 11.0)
     {
         vec2 cobble = uv * 2.3;

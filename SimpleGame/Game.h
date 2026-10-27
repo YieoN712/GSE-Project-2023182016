@@ -117,9 +117,13 @@ private:
     bool WalkableStreet(Vec3 point) const;
     void MoveResident(Villager& resident, size_t index, Vec3 target, float speed, float dt);
     void UpdateStoryClient(float dt);
+    void UpdateForestStory(float dt);
+    void DrawForestStory(Renderer& renderer);
+    bool DiscoverErosionPack();
+    std::wstring StoryObjective() const;
     void DrawStoryClient(Renderer& renderer);
     Vec3 StoryClientPosition() const;
-    float storyClientArrival = 0;
+    float storyClientArrival = 0, storySaveRetry = 0;
 
     struct VehicleRuntime
     {
@@ -192,6 +196,9 @@ private:
 
     bool journal = false, paused = false;
     float time = 0, walkCycle = 0, zoom = 11.5f, toastTime = 0;
+    float saveNoticeTime = 0;
+    bool saveNoticeError = false;
+    std::wstring saveNotice;
 
     float walkedDistance = 0, clientArrivalTime = 0;
     bool moving = false;

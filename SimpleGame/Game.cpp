@@ -255,7 +255,7 @@ Game::Game()
     {
         std::wstring directory = std::wstring(folder) + L"\\GrayDawn";
         if (CreateDirectoryW(directory.c_str(), nullptr) || GetLastError() == ERROR_ALREADY_EXISTS)
-            savePath = directory + L"\\tutorial_v12.sav";
+            savePath = directory + L"\\tutorial_v13.sav";
     }
     for (size_t i = 0; i < villagers.size(); ++i)
         if (villagers[i].walks)
@@ -380,6 +380,7 @@ void Game::UpdateSimulation(float dt)
     plannedPath = false;
     resetConfirmTime = (std::max)(0.0f, resetConfirmTime - dt);
     toastTime = (std::max)(0.0f, toastTime - dt);
+    saveNoticeTime = (std::max)(0.0f, saveNoticeTime - dt);
     if (repairTarget >= 0 && dialogue.empty())
     {
         moving = false;
@@ -590,7 +591,7 @@ std::wstring Game::TutorialObjective() const
         return L"찾아온 리아에게 다가가 E로 이야기를 나누세요.";
     default:
         return state.completed
-                   ? L"정비소로 돌아가 찾아온 손님의 이야기를 들어 보세요."
+                   ? StoryObjective()
                    : L"밖으로 나가 자유롭게 조사하고, 같은 의뢰인인 리아에게 보고하세요.";
     }
 }
@@ -599,6 +600,10 @@ Vec3 Game::InteractionPosition(int id) const
 {
     if (id == 410)
         return StoryClientPosition();
+    if (id == 403)
+        return Rpg::DarkTrailPoint(.25f);
+    if (id == 404)
+        return Rpg::PackCenter() + Vec3(0, 0, 13);
     if (id == 400 || id == 401)
         return Rpg::Record(id - 400);
     if (id == 402)
@@ -655,8 +660,12 @@ std::wstring Game::InteractionName(int id) const
         return L"찾아온 중계소 관리인 · 대화";
     if (id == 400 || id == 401)
         return L"숲길 기록 · 조사";
+    if (id == 403)
+        return L"어두운 잔향 · 살펴보기";
+    if (id == 404)
+        return L"깊은 숲의 침식 흔적 · 관찰";
     if (id == 402)
-        return state.rpg.relayFixed ? L"복구된 중계 장치" : L"중계 장치 · 수리";
+        return state.rpg.relayFixed ? L"물을 보내는 급수 중계기" : L"숲길 급수 중계기 · 수리";
     if (id >= 500 && id < 508)
         return L"전리품 · 획득";
     if (id == 300)
@@ -722,7 +731,7 @@ int Game::NearestInteraction() const
     };
     if (state.inWorkshop)
     {
-        if (state.completed && storyClientArrival >= 1)
+        if (state.completed && state.rpg.clientWaiting && storyClientArrival >= 1)
             consider(410);
         for (int i = 201; i <= 206; ++i)
         {
@@ -740,8 +749,12 @@ int Game::NearestInteraction() const
                 consider(i);
         for (int i = 100; i <= 105; ++i)
             consider(i);
-        for (int id = 400; id <= 402; ++id)
+        for (int id = 400; id <= 404; ++id)
+        {
+            if (id == 403 && !state.rpg.relayFixed)
+                continue;
             consider(id);
+        }
         for (int id : state.rpg.defeated)
             if (!state.rpg.collected.count(id))
                 consider(500 + id);
@@ -896,7 +909,7 @@ void Game::Interact()
             next.completed = true;
             if (Commit(next))
                 Say(L"리아",
-                    L"두 순찰등도, 북쪽의 울림도 확인했구나. 고마워. 작은 정비 표식을 챙겨 둬. 오늘의 발견은 기록해 두었어. 정비소에 손님이 찾아간 것 같으니 돌아가는 길에 들러 봐.\n\n[의뢰 완료: 꺼진 불빛, 남은 울림 / 기념 정비 표식 획득]");
+                    L"두 순찰등도, 북쪽의 울림도 확인했구나. 고마워. 작은 정비 표식을 챙겨 둬. 오늘의 발견은 기록해 두었어. 잠시 네 시간을 가져도 좋겠어. 광장과 상점가도 천천히 둘러봐.\n\n[의뢰 완료: 꺼진 불빛, 남은 울림 / 기념 정비 표식 획득]");
         }
         else if (!state.accepted)
             Say(L"리아",
@@ -976,7 +989,7 @@ bool Game::Store(const TutorialState& candidate)
         return false;
     std::ostringstream data;
     data.imbue(std::locale::classic());
-    data << "GRAY_DAWN_TUTORIAL 12\n"
+    data << "GRAY_DAWN_TUTORIAL 13\n"
          << std::setprecision(9) << candidate.player.x << ' ' << candidate.player.z << '\n'
          << candidate.inWorkshop << ' ' << candidate.introductionDone << ' '
          << candidate.tutorialStage << ' ' << candidate.villageEntered << '\n'
@@ -999,7 +1012,9 @@ bool Game::Store(const TutorialState& candidate)
     data << '\n' << g.collected.size();
     for (int id : g.collected)
         data << ' ' << id;
-    data << '\n';
+    data << '\n'
+         << g.freeRoamSeconds << ' ' << g.clientWaiting << ' ' << g.echoNoticed << ' '
+         << g.erosionPackSeen << ' ' << g.packReported << '\n';
     std::string bytes = data.str();
     std::wstring temporary = savePath + L".tmp";
     HANDLE file = CreateFileW(temporary.c_str(),
@@ -1043,19 +1058,23 @@ bool Game::Commit(const TutorialState& candidate)
         camera = state.player + Vec3(0, 0.6f, 0);
         ClearInput();
     }
-    toast = Rpg::Stats(state.rpg.experience).level > previousLevel
-                ? L"레벨 상승! Lv." + std::to_wstring(Rpg::Stats(state.rpg.experience).level) +
-                      L" · 최대 체력/공격/방어 증가"
-                : L"발견과 월드 상태를 저장했습니다.";
-    toastTime = 3;
+    saveNotice = L"진행도 저장됨";
+    saveNoticeError = false;
+    saveNoticeTime = 2.5f;
+    if (Rpg::Stats(state.rpg.experience).level > previousLevel)
+    {
+        toast = L"레벨 상승! Lv." + std::to_wstring(Rpg::Stats(state.rpg.experience).level) +
+                L" · 최대 체력/공격/방어 증가";
+        toastTime = 3;
+    }
     return true;
 }
 
 void Game::SaveManually()
 {
-    toast = Store(state) ? L"현재 위치와 발견 기록을 저장했습니다."
-                         : L"저장 실패: 폴더 권한과 디스크 공간을 확인하세요.";
-    toastTime = 5;
+    saveNoticeError = !Store(state);
+    saveNotice = saveNoticeError ? L"저장 실패 · 디스크와 폴더를 확인하세요." : L"진행도 저장됨";
+    saveNoticeTime = saveNoticeError ? 5.0f : 2.5f;
 }
 
 bool Game::Load(bool announce)
@@ -1063,13 +1082,13 @@ bool Game::Load(bool announce)
     if (savePath.empty())
         return false;
     std::ifstream file;
-    for (int format : {12, 11, 10, 9, 8, 7, 6, 5, 4, 3})
+    for (int format : {13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3})
     {
         std::wstring path = savePath;
-        size_t at = path.find(L"tutorial_v12.sav");
+        size_t at = path.find(L"tutorial_v13.sav");
         if (at != std::wstring::npos)
             path.replace(at,
-                std::wstring(L"tutorial_v12.sav").size(),
+                std::wstring(L"tutorial_v13.sav").size(),
                 L"tutorial_v" + std::to_wstring(format) + L".sav");
         DWORD attributes = GetFileAttributesW(path.c_str());
         if (attributes == INVALID_FILE_ATTRIBUTES)
@@ -1096,7 +1115,7 @@ bool Game::Load(bool announce)
         static_cast<bool>(file >> magic >> version >> candidate.player.x >> candidate.player.z >>
                           inside >> introduction >> candidate.tutorialStage >> visited >>
                           accepted >> completed >> a >> b >> clue);
-    okay = okay && magic == "GRAY_DAWN_TUTORIAL" && (version >= 3 && version <= 12);
+    okay = okay && magic == "GRAY_DAWN_TUTORIAL" && (version >= 3 && version <= 13);
     if (okay && version >= 4)
     {
         int count = 0;
@@ -1156,6 +1175,23 @@ bool Game::Load(bool announce)
             }
         }
     }
+    if (okay && version >= 13)
+    {
+        int waiting = 0, echo = 0, pack = 0, report = 0;
+        okay = bool(file >> candidate.rpg.freeRoamSeconds >> waiting >> echo >> pack >> report) &&
+               waiting >= 0 && waiting <= 1 && echo >= 0 && echo <= 1 && pack >= 0 && pack <= 1 &&
+               report >= 0 && report <= 1;
+        candidate.rpg.clientWaiting = waiting != 0;
+        candidate.rpg.echoNoticed = echo != 0;
+        candidate.rpg.erosionPackSeen = pack != 0;
+        candidate.rpg.packReported = report != 0;
+    }
+    else if (okay && candidate.rpg.chapterAccepted)
+    {
+        // Accepted legacy commissions remain accepted; no new delay or briefing is imposed.
+        candidate.rpg.freeRoamSeconds = Rpg::ClientDelay;
+        candidate.rpg.clientWaiting = true;
+    }
     if (version < 6)
         candidate.player.y = 0;
     okay = okay && !(file >> extra);
@@ -1197,7 +1233,7 @@ bool Game::Load(bool announce)
     candidate.lamps[0] = a != 0;
     candidate.lamps[1] = b != 0;
     candidate.clue = clue != 0;
-    if (okay && version <= 12 && !candidate.inWorkshop && std::isfinite(candidate.player.x) &&
+    if (okay && version <= 13 && !candidate.inWorkshop && std::isfinite(candidate.player.x) &&
         std::isfinite(candidate.player.z) && !CanStand(candidate.player, false, false))
     {
         Vec3 old = candidate.player;
@@ -1230,7 +1266,9 @@ bool Game::Load(bool announce)
            (candidate.introductionDone ||
                (!candidate.lamps[0] && !candidate.lamps[1] && !candidate.clue));
     okay = okay && (!candidate.completed || (candidate.accepted && Ready(candidate))) &&
-           (!candidate.rpg.chapterAccepted || candidate.completed);
+           (!candidate.rpg.chapterAccepted || candidate.completed) &&
+           (candidate.completed ||
+               (!candidate.rpg.clientWaiting && candidate.rpg.freeRoamSeconds == 0));
     if (okay)
     {
         state = candidate;
@@ -1238,6 +1276,8 @@ bool Game::Load(bool announce)
         navigationPending = false;
         navigationOpen = {};
         storyClientArrival = state.rpg.chapterAccepted ? 1.0f : 0;
+        storySaveRetry = 0;
+        saveNoticeTime = 0;
         InitializeTraffic();
         for (auto& v : villagers)
         {
@@ -1261,9 +1301,10 @@ bool Game::Load(bool announce)
         world.SetSeed(previousSeed);
     if (announce)
     {
-        toast = okay ? L"저장한 위치와 월드 상태를 복원했습니다."
-                     : L"유효한 저장 파일이 없습니다. 현재 상태를 유지합니다.";
-        toastTime = 5;
+        saveNotice =
+            okay ? L"저장한 진행도를 불러왔습니다." : L"불러오기 실패 · 현재 상태를 유지합니다.";
+        saveNoticeError = !okay;
+        saveNoticeTime = 4;
     }
     return okay;
 }
@@ -1281,7 +1322,7 @@ void Game::Draw(Renderer& r)
             Color(1.3f, 0.82f, 0.36f),
             Color(0.64f, 0.82f, 1.2f)};
         r.BeginWorld(Vec3(0, state.player.y + 0.85f, 0.1f),
-            zoom * 0.78f,
+            zoom * 0.95f * 0.78f,
             WorkshopLights,
             workshopLit,
             colors,
@@ -1291,7 +1332,7 @@ void Game::Draw(Renderer& r)
     }
     else
     {
-        r.BeginWorld(camera, zoom, LampPositions, lit);
+        r.BeginWorld(camera, zoom * 0.95f, LampPositions, lit);
         r.BeginScene(scene, outdoorScene);
         DrawWorld(r);
         {
@@ -2005,14 +2046,7 @@ void Game::DrawHud(Renderer& r)
             r.Panel(315, 700, 970, 60, Ink);
             r.Text(336,
                 714,
-                state.completed
-                    ? (!state.rpg.chapterAccepted
-                              ? L"찾아온 손님이 있습니다. 중계소 관리인에게 다가가 E로 대화하세요."
-                          : state.rpg.chapterReported
-                              ? L"현장 보고를 마쳤습니다. 정비와 남은 숲 탐사를 이어갈 수 있습니다."
-                          : state.rpg.relayFixed
-                              ? L"중계 장치를 복구했습니다. 기다리는 관리인에게 발견한 사실을 전하세요."
-                              : L"북문 너머 중계 장치를 살펴보세요. 손님은 정비소에서 기다립니다.")
+                state.completed ? StoryObjective()
                 : state.introductionDone
                     ? L"오른쪽 문에서 E로 마을에 나가세요. 리아도 함께 나와 광장으로 이동합니다."
                     : TutorialObjective(),
@@ -2024,14 +2058,19 @@ void Game::DrawHud(Renderer& r)
     else
     {
         r.Panel(1130, 28, 440, 235, Ink);
-        r.Text(1153, 44, L"꺼진 불빛, 남은 울림", 24, Gold);
+        r.Text(1153,
+            44,
+            state.completed ? (state.rpg.chapterAccepted    ? L"숲길의 작은 정비"
+                                  : state.rpg.clientWaiting ? L"정비소의 새 의뢰"
+                                                            : L"잠깐의 여유")
+                            : L"꺼진 불빛, 남은 울림",
+            24,
+            Gold);
         r.Text(1153,
             84,
-            state.completed
-                ? (state.rpg.chapterAccepted ? L"리아의 의뢰 완료 · 마을의 불빛이 돌아왔습니다."
-                                             : L"의뢰 완료 · 정비소를 찾아온 손님 만나기")
-            : Ready(state) ? L"조사 완료 · 광장 서쪽 리아에게 보고"
-                           : L"자유로운 순서로 조사 후 리아에게 보고",
+            state.completed ? StoryObjective()
+            : Ready(state)  ? L"조사 완료 · 광장 서쪽 리아에게 보고"
+                            : L"자유로운 순서로 조사 후 리아에게 보고",
             17,
             Paper,
             390);
@@ -2044,9 +2083,38 @@ void Game::DrawHud(Renderer& r)
                 done ? Teal : Paper,
                 390);
         };
-        check(129, state.lamps[0], L"서쪽 순찰등 복구");
-        check(163, state.lamps[1], L"동쪽 순찰등 복구");
-        check(197, state.clue, L"북쪽 폐종대의 공명 조사");
+        if (!state.completed)
+        {
+            check(129, state.lamps[0], L"서쪽 순찰등 복구");
+            check(163, state.lamps[1], L"동쪽 순찰등 복구");
+            check(197, state.clue, L"북쪽 폐종대의 공명 조사");
+        }
+        else if (!state.rpg.chapterAccepted)
+        {
+            r.Text(1153,
+                142,
+                state.rpg.clientWaiting ? L"의뢰인 · 정비소 1층"
+                                        : L"광장과 상점가를 둘러봐도 좋습니다.",
+                17,
+                Paper,
+                390);
+            if (state.rpg.clientWaiting)
+                r.Text(1153, 180, L"돌아가는 길에 들러 보세요.", 17, Teal, 390);
+        }
+        else
+        {
+            check(129, state.rpg.relayFixed, L"급수 중계기 수리");
+            check(163, state.rpg.erosionPackSeen, L"안쪽 숲의 침식 관찰");
+            check(197, state.rpg.packReported, L"의뢰인에게 발견 알리기");
+            if (!state.rpg.relayFixed)
+                r.Text(1153,
+                    235,
+                    L"급수기까지 " + std::to_wstring(int(Length(Rpg::Relay() - state.player))) +
+                        L"m · 북문 너머",
+                    14,
+                    Teal,
+                    390);
+        }
         {
             ActorScope minimap(r, "minimap");
             if (minimapRoads.size() > 1024)
@@ -2137,6 +2205,17 @@ void Game::DrawHud(Renderer& r)
         r.Panel(315, 151, 770, 56, Ink);
         r.Text(335, 164, toast, 18, Paper, 730);
     }
+    if (saveNoticeTime > 0 && dialogue.empty() && !journal && !paused)
+    {
+        ActorScope notification(r, "save_notice");
+        r.Panel(1230, 808, 340, 34, Color(.04f, .055f, .06f, .58f));
+        r.Text(1242,
+            816,
+            saveNotice,
+            14,
+            saveNoticeError ? Color(.95f, .65f, .47f) : Color(.78f, .85f, .80f),
+            315);
+    }
     if (!dialogue.empty())
     {
         r.Panel(245, 550, 1110, 280, Ink);
@@ -2164,13 +2243,34 @@ void Game::DrawHud(Renderer& r)
             920);
         r.Text(338,
             240,
-            state.introductionDone
+            state.completed
+                ? (state.rpg.chapterAccepted
+                          ? L"일상의 정비를 부탁받았다. 공명석이 물길을 조절하는 숲의 설비를 살펴보자.\n수리한 뒤에도 남는 어두운 잔향은 더 깊은 숲으로 이어진다."
+                      : state.rpg.clientWaiting
+                          ? L"새로운 의뢰인이 기다리고 있습니다.\n정비소에 돌아가 찾아온 손님의 이야기를 들어 보자."
+                          : L"마을의 불빛이 돌아왔다. 잠시 내 시간을 가져도 좋겠다.\n광장과 상점가를 둘러보거나 익숙한 길을 천천히 걸어 보자.")
+            : state.introductionDone
                 ? L"중앙 광장 양쪽 가장자리의 순찰등을 복구하고, 북쪽 폐종대의 공명을 조사한다.\n조사 순서와 이동 경로는 자유다. 마치면 광장의 리아에게 보고한다."
                 : L"익숙한 정비소에서 하루를 시작한다. 이동과 공구 사용을 익히고\n작은 조절기를 손보는 동안 마을의 손님이 찾아온다.",
             22,
             Paper,
             920);
-        if (state.introductionDone)
+        if (state.completed)
+        {
+            auto entry = [&](int y, bool done, const wchar_t* label)
+            {
+                r.Text(338,
+                    float(y),
+                    (done ? L"[확인] " : L"[미확인] ") + std::wstring(label),
+                    22,
+                    done ? Teal : Paper,
+                    920);
+            };
+            entry(340, state.rpg.chapterAccepted, L"정비소에 찾아온 의뢰인");
+            entry(388, state.rpg.relayFixed, L"숲길 급수 중계기 복구");
+            entry(436, state.rpg.erosionPackSeen, L"안쪽 숲의 심각한 침식");
+        }
+        else if (state.introductionDone)
         {
             r.Text(338,
                 340,
@@ -2226,10 +2326,7 @@ void Game::DrawHud(Renderer& r)
                 : TutorialObjective();
         if (state.completed)
         {
-            status = !state.rpg.chapterAccepted  ? L"다음 의뢰: 정비소를 찾아온 손님과 대화"
-                     : state.rpg.chapterReported ? L"메인 1장 현장 의뢰 완료 · 남은 숲 자유 탐사"
-                     : state.rpg.relayFixed ? L"중계 장치 복구 완료 · 정비소 관리인 손님에게 보고"
-                                            : L"북문 너머 중계 장치 수리 · 모든 전투/기록은 선택";
+            status = StoryObjective();
         }
         r.Text(338, 516, status, 22, Gold, 920);
         if (state.introductionDone)
@@ -2239,7 +2336,7 @@ void Game::DrawHud(Renderer& r)
                     L"곳  ·  현장 기록 " +
                     std::to_wstring(
                         (state.rpg.records & 1 ? 1 : 0) + (state.rpg.records & 2 ? 1 : 0)) +
-                    L"/2 (선택)",
+                    L"/2 (선택) · 침식 관찰 " + (state.rpg.erosionPackSeen ? L"기록됨" : L"미확인"),
                 18,
                 Teal,
                 920);
@@ -2594,8 +2691,8 @@ void Game::ResetProgress()
     ClearInput();
     toast =
         attributes != INVALID_FILE_ATTRIBUTES
-            ? L"새 게임으로 초기화했습니다. 이전 v12 저장은 .reset-backup에 보관했습니다."
-            : L"새 게임으로 초기화했습니다. 기존 v11/v10/v9/v8/v7/v6/v5/v4/v3 저장은 그대로 보존했습니다.";
+            ? L"새 게임으로 초기화했습니다. 이전 v13 저장은 .reset-backup에 보관했습니다."
+            : L"새 게임으로 초기화했습니다. 기존 v12/v11/v10/v9/v8/v7/v6/v5/v4/v3 저장은 그대로 보존했습니다.";
     toastTime = 7;
 }
 
@@ -2653,7 +2750,7 @@ void Game::Buy(int)
         ++next.herbs;
     if (Commit(next))
     {
-        toast = L"구매와 보유 수량을 저장했습니다.";
+        toast = L"물건을 구입했습니다.";
         toastTime = 3;
     }
     else
@@ -2713,8 +2810,8 @@ void Game::FinishRepair()
     repairTarget = -1;
     if (target == 402)
     {
-        Say(L"중계 장치 복구",
-            L"끊어진 접점을 잇자 장치가 안정됐다. 기상 변화 기록과 외부 조작 흔적이 남아 있다. 경험치 100 획득. 정비소를 찾아온 중계소 관리인에게 이 박자를 전하자.");
+        Say(L"돌아온 물소리",
+            L"밸브가 열리자 가느다란 물줄기가 다시 흐른다. 공명석이 물살을 고르는 장치였구나.\n\n물소리 사이로 낮은 진동이 남아 있다. 짙은 잔향이 땅 가까이 흘러 숲 안쪽으로 이어진다. 어디로 향하는 걸까? 위험해 보이면 물러나도 된다.");
     }
     else if (target == 201)
     {
@@ -2736,7 +2833,7 @@ void Game::DrawRepairHud(Renderer& r)
     r.Text(375,
         265,
         repairTarget == 201   ? L"작업대 · 공명 접점 조절"
-        : repairTarget == 402 ? L"중계 장치 · 공명 접점 조절"
+        : repairTarget == 402 ? L"급수 중계기 · 공명 접점 조절"
                               : L"순찰등 · 공명 접점 조절",
         30,
         Gold,
@@ -3031,6 +3128,8 @@ void Game::InitializeScene()
     navigationDiagonals.clear();
     navigationPenalty.clear();
     storyClientArrival = state.rpg.chapterAccepted ? 1.0f : 0;
+    storySaveRetry = 0;
+    saveNoticeTime = 0;
     houseActors.clear();
     treeActors.clear();
     treeCells.clear();

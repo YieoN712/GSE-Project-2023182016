@@ -1,0 +1,274 @@
+{
+  "schema": 1,
+  "height_bareheaded_m": 1.75,
+  "head_height_m": 0.25,
+  "axes": {
+    "blender": "Z up, -Y front",
+    "glb": "Y up, +Z front"
+  },
+  "pivot": "shared feet center (0,0,0)",
+  "scale": "1 unit = 1 meter",
+  "rig": null,
+  "fit": {
+    "neck_center_z": 1.4041,
+    "waist_z": 0.9586,
+    "wrist_centers_xyz": [
+      [
+        -0.267,
+        0.004,
+        0.9154
+      ],
+      [
+        0.267,
+        0.004,
+        0.9154
+      ]
+    ],
+    "ankle_centers_xyz": [
+      [
+        -0.094,
+        0.013,
+        0.18
+      ],
+      [
+        0.094,
+        0.013,
+        0.18
+      ]
+    ]
+  },
+  "parts": {
+    "head_clay": {
+      "slot": "head",
+      "triangles": 384,
+      "file": "glb/head_clay.glb"
+    },
+    "face_clay": {
+      "slot": "face",
+      "triangles": 184,
+      "file": "glb/face_clay.glb"
+    },
+    "hands_clay": {
+      "slot": "hands",
+      "triangles": 288,
+      "file": "glb/hands_clay.glb"
+    },
+    "head_ochre": {
+      "slot": "head",
+      "triangles": 384,
+      "file": "glb/head_ochre.glb"
+    },
+    "face_ochre": {
+      "slot": "face",
+      "triangles": 184,
+      "file": "glb/face_ochre.glb"
+    },
+    "hands_ochre": {
+      "slot": "hands",
+      "triangles": 288,
+      "file": "glb/hands_ochre.glb"
+    },
+    "head_rose": {
+      "slot": "head",
+      "triangles": 384,
+      "file": "glb/head_rose.glb"
+    },
+    "face_rose": {
+      "slot": "face",
+      "triangles": 184,
+      "file": "glb/face_rose.glb"
+    },
+    "hands_rose": {
+      "slot": "hands",
+      "triangles": 288,
+      "file": "glb/hands_rose.glb"
+    },
+    "hands_work_gloves": {
+      "slot": "hands",
+      "triangles": 288,
+      "file": "glb/hands_work_gloves.glb"
+    },
+    "hair_side_sweep": {
+      "slot": "hair",
+      "triangles": 190,
+      "file": "glb/hair_side_sweep.glb"
+    },
+    "hair_bob": {
+      "slot": "hair",
+      "triangles": 110,
+      "file": "glb/hair_bob.glb"
+    },
+    "hair_low_bun": {
+      "slot": "hair",
+      "triangles": 190,
+      "file": "glb/hair_low_bun.glb"
+    },
+    "upper_work_jacket": {
+      "slot": "upper",
+      "triangles": 380,
+      "file": "glb/upper_work_jacket.glb"
+    },
+    "sleeves_work_jacket": {
+      "slot": "sleeves",
+      "triangles": 304,
+      "file": "glb/sleeves_work_jacket.glb"
+    },
+    "upper_market_shawl": {
+      "slot": "upper",
+      "triangles": 331,
+      "file": "glb/upper_market_shawl.glb"
+    },
+    "sleeves_market_shawl": {
+      "slot": "sleeves",
+      "triangles": 304,
+      "file": "glb/sleeves_market_shawl.glb"
+    },
+    "upper_field_coat": {
+      "slot": "upper",
+      "triangles": 332,
+      "file": "glb/upper_field_coat.glb"
+    },
+    "sleeves_field_coat": {
+      "slot": "sleeves",
+      "triangles": 304,
+      "file": "glb/sleeves_field_coat.glb"
+    },
+    "upper_formal_coat": {
+      "slot": "upper",
+      "triangles": 332,
+      "file": "glb/upper_formal_coat.glb"
+    },
+    "sleeves_formal_coat": {
+      "slot": "sleeves",
+      "triangles": 304,
+      "file": "glb/sleeves_formal_coat.glb"
+    },
+    "hero_workwear": {
+      "slot": "upper",
+      "triangles": 328,
+      "file": "glb/hero_workwear.glb"
+    },
+    "hero_sleeves": {
+      "slot": "sleeves",
+      "triangles": 360,
+      "file": "glb/hero_sleeves.glb"
+    },
+    "lower_charcoal": {
+      "slot": "lower",
+      "triangles": 260,
+      "file": "glb/lower_charcoal.glb"
+    },
+    "lower_canvas": {
+      "slot": "lower",
+      "triangles": 284,
+      "file": "glb/lower_canvas.glb"
+    },
+    "lower_indigo": {
+      "slot": "lower",
+      "triangles": 284,
+      "file": "glb/lower_indigo.glb"
+    },
+    "feet_work_boots": {
+      "slot": "feet",
+      "triangles": 296,
+      "file": "glb/feet_work_boots.glb"
+    },
+    "feet_town_boots": {
+      "slot": "feet",
+      "triangles": 296,
+      "file": "glb/feet_town_boots.glb"
+    },
+    "headwear_work_cap": {
+      "slot": "headwear",
+      "triangles": 172,
+      "file": "glb/headwear_work_cap.glb"
+    },
+    "headwear_top_hat": {
+      "slot": "headwear",
+      "triangles": 216,
+      "file": "glb/headwear_top_hat.glb"
+    },
+    "hero_apron_harness": {
+      "slot": "gear",
+      "triangles": 416,
+      "file": "glb/hero_apron_harness.glb"
+    },
+    "hero_goggles": {
+      "slot": "accessory",
+      "triangles": 264,
+      "file": "glb/hero_goggles.glb"
+    }
+  },
+  "presets": {
+    "01_Mechanic_Protagonist": {
+      "parts": [
+        "head_clay",
+        "face_clay",
+        "hair_side_sweep",
+        "hero_workwear",
+        "lower_indigo",
+        "hands_work_gloves",
+        "feet_work_boots",
+        "headwear_work_cap",
+        "hero_goggles",
+        "hero_apron_harness",
+        "hero_sleeves"
+      ],
+      "triangles": 3166
+    },
+    "02_Worker": {
+      "parts": [
+        "head_ochre",
+        "face_ochre",
+        "hair_bob",
+        "upper_work_jacket",
+        "lower_canvas",
+        "hands_ochre",
+        "feet_work_boots",
+        "headwear_work_cap",
+        "sleeves_work_jacket"
+      ],
+      "triangles": 2402
+    },
+    "03_Field_Resident": {
+      "parts": [
+        "head_rose",
+        "face_rose",
+        "hair_low_bun",
+        "upper_field_coat",
+        "lower_charcoal",
+        "hands_rose",
+        "feet_town_boots",
+        "sleeves_field_coat"
+      ],
+      "triangles": 2238
+    },
+    "04_Banker": {
+      "parts": [
+        "head_clay",
+        "face_clay",
+        "hair_side_sweep",
+        "upper_formal_coat",
+        "lower_charcoal",
+        "hands_clay",
+        "feet_town_boots",
+        "headwear_top_hat",
+        "sleeves_formal_coat"
+      ],
+      "triangles": 2454
+    },
+    "05_Market_Vendor": {
+      "parts": [
+        "head_ochre",
+        "face_ochre",
+        "hair_bob",
+        "upper_market_shawl",
+        "lower_canvas",
+        "hands_ochre",
+        "feet_town_boots",
+        "sleeves_market_shawl"
+      ],
+      "triangles": 2181
+    }
+  }
+}

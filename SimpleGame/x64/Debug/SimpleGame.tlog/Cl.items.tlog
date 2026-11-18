@@ -3,6 +3,7 @@ C:\Uni\GSE-Project-2023182016\SimpleGame\SceneGraph.cpp;C:\Uni\GSE-Project-20231
 C:\Uni\GSE-Project-2023182016\SimpleGame\Rpg.cpp;C:\Uni\GSE-Project-2023182016\SimpleGame\x64\Debug\Rpg.obj
 C:\Uni\GSE-Project-2023182016\SimpleGame\Workshop.cpp;C:\Uni\GSE-Project-2023182016\SimpleGame\x64\Debug\Workshop.obj
 C:\Uni\GSE-Project-2023182016\SimpleGame\ModelCache.cpp;C:\Uni\GSE-Project-2023182016\SimpleGame\x64\Debug\ModelCache.obj
+C:\Uni\GSE-Project-2023182016\SimpleGame\GameStory.cpp;C:\Uni\GSE-Project-2023182016\SimpleGame\x64\Debug\GameStory.obj
 C:\Uni\GSE-Project-2023182016\SimpleGame\GameTraffic.cpp;C:\Uni\GSE-Project-2023182016\SimpleGame\x64\Debug\GameTraffic.obj
 C:\Uni\GSE-Project-2023182016\SimpleGame\GameRpg.cpp;C:\Uni\GSE-Project-2023182016\SimpleGame\x64\Debug\GameRpg.obj
 C:\Uni\GSE-Project-2023182016\SimpleGame\RepairMinigame.cpp;C:\Uni\GSE-Project-2023182016\SimpleGame\x64\Debug\RepairMinigame.obj
@@ -10,6 +11,7 @@ C:\Uni\GSE-Project-2023182016\SimpleGame\Town.cpp;C:\Uni\GSE-Project-2023182016\
 C:\Uni\GSE-Project-2023182016\SimpleGame\TownArchitecture.cpp;C:\Uni\GSE-Project-2023182016\SimpleGame\x64\Debug\TownArchitecture.obj
 C:\Uni\GSE-Project-2023182016\SimpleGame\NpcBehavior.cpp;C:\Uni\GSE-Project-2023182016\SimpleGame\x64\Debug\NpcBehavior.obj
 C:\Uni\GSE-Project-2023182016\SimpleGame\Characters.cpp;C:\Uni\GSE-Project-2023182016\SimpleGame\x64\Debug\Characters.obj
+C:\Uni\GSE-Project-2023182016\SimpleGame\CharacterKit.cpp;C:\Uni\GSE-Project-2023182016\SimpleGame\x64\Debug\CharacterKit.obj
 C:\Uni\GSE-Project-2023182016\SimpleGame\OpenWorld.cpp;C:\Uni\GSE-Project-2023182016\SimpleGame\x64\Debug\OpenWorld.obj
 C:\Uni\GSE-Project-2023182016\SimpleGame\RendererPipeline.cpp;C:\Uni\GSE-Project-2023182016\SimpleGame\x64\Debug\RendererPipeline.obj
 C:\Uni\GSE-Project-2023182016\SimpleGame\Game.cpp;C:\Uni\GSE-Project-2023182016\SimpleGame\x64\Debug\Game.obj

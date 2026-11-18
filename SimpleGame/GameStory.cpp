@@ -109,7 +109,7 @@ void Game::DrawStoryClient(Renderer& r)
         time * 4,
         walking ? 1.0f : 0,
         time,
-        CharacterRole::Keeper,
+        CharacterRole::RelayClient,
         walking ? Normalize(Vec3(-4.2f, 0, -1.7f)) : Normalize(state.player - p));
     r.SetSurface(Surface::Wood);
     r.Box(p + Vec3(.34f, .65f, 0), Vec3(.28f, .38f, .16f), Color(.30f, .22f, .15f));

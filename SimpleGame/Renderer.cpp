@@ -878,6 +878,13 @@ void Renderer::GrassTuft(Vec3 base, float height, Color color, float angle)
     }
 }
 
+void Renderer::SubmitIndexedMesh(const std::vector<ModelVertex>& mesh,
+    const std::vector<std::uint16_t>& indices)
+{
+    for (std::uint16_t index : indices)
+        vertices.push_back(mesh[index]);
+}
+
 bool Renderer::BeginModel(const std::string& key,
     Vec3 position,
     float scale,

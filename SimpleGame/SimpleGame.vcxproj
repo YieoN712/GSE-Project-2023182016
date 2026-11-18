@@ -172,6 +172,7 @@
     <ClInclude Include="Town.h" />
     <ClInclude Include="NpcBehavior.h" />
     <ClInclude Include="Characters.h" />
+    <ClInclude Include="CharacterKit.h" />
     <ClInclude Include="OpenWorld.h" />
     <ClInclude Include="Game.h" />
     <ClInclude Include="Math3D.h" />
@@ -193,6 +194,7 @@
     <ClCompile Include="TownArchitecture.cpp" />
     <ClCompile Include="NpcBehavior.cpp" />
     <ClCompile Include="Characters.cpp" />
+    <ClCompile Include="CharacterKit.cpp" />
     <ClCompile Include="OpenWorld.cpp" />
     <ClCompile Include="RendererPipeline.cpp" />
     <ClCompile Include="Game.cpp" />
@@ -225,10 +227,12 @@
     <ItemGroup>
       <PrototypeShaders Include="$(ProjectDir)Shaders\*.vs;$(ProjectDir)Shaders\*.fs" />
       <PrototypeDlls Include="$(PrototypeDllDir)freeglut.dll;$(PrototypeDllDir)glew32.dll" />
+      <CharacterMeshes Include="$(ProjectDir)..\assets\characters\Ernheim.charmesh" />
     </ItemGroup>
-    <MakeDir Directories="$(OutDir)Shaders" />
+    <MakeDir Directories="$(OutDir)Shaders;$(OutDir)Assets\Characters" />
     <Copy SourceFiles="@(PrototypeShaders)" DestinationFolder="$(OutDir)Shaders" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(PrototypeDlls)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(CharacterMeshes)" DestinationFolder="$(OutDir)Assets\Characters" SkipUnchangedFiles="true" />
   </Target>
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

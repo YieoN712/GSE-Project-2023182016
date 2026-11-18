@@ -4,6 +4,7 @@
 #include "ModelCache.h"
 #include <string>
 #include <vector>
+#include <cstdint>
 #include <map>
 #include <chrono>
 #include <functional>
@@ -123,6 +124,8 @@ public:
 
     void Crown(Vec3 center, Vec3 radii, Color color, bool conifer = false);
     void GrassTuft(Vec3 base, float height, Color color, float angle);
+    void SubmitIndexedMesh(const std::vector<ModelVertex>& mesh,
+        const std::vector<std::uint16_t>& indices);
     bool BeginModel(const std::string& key,
         Vec3 position,
         float scale = 1,

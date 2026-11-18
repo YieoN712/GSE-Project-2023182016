@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Characters.h"
+#include "CharacterKit.h"
 #include "Renderer.h"
 #include "NpcBehavior.h"
 
@@ -11,17 +12,33 @@ void Characters::Draw(Renderer& r,
     float time,
     CharacterRole role,
     Vec3 facing,
-    int activity)
+    int activity,
+    std::size_t variant)
 {
+    if (r.IsPreparing())
+        return;
+
     ActorScope actor(r,
         role == CharacterRole::Player ? "entity/player"
         : role == CharacterRole::Ria  ? "entity/npc_0"
                                       : "",
         p);
-    bool ria = role == CharacterRole::Ria, player = role == CharacterRole::Player;
-    facing = Normalize(facing);
+    if (!r.Visible(p + Vec3(0, 1, 0), 2))
+        return;
+
+    facing = Normalize(Vec3(facing.x, 0, facing.z));
     if (Length(facing) < 0.5f)
         facing = Vec3(0, 0, 1);
+
+    if (CharacterKit::Draw(r, role, variant, p, facing, phase, motion, time, activity))
+    {
+        r.SetSurface(Surface::Plain);
+        return;
+    }
+
+    if (role == CharacterRole::RelayClient)
+        role = CharacterRole::Keeper;
+    bool ria = role == CharacterRole::Ria, player = role == CharacterRole::Player;
     Vec3 side = Normalize(Cross(facing, Vec3(0, 1, 0)));
     Color skin(0.74f, 0.57f, 0.44f), leather(0.21f, 0.16f, 0.12f),
         hair = ria ? Color(0.30f, 0.19f, 0.12f) : Color(0.16f, 0.14f, 0.12f);

@@ -1,5 +1,7 @@
 #pragma once
 #include "Math3D.h"
+#include <cstddef>
+
 class Renderer;
 enum class CharacterRole
 {
@@ -10,7 +12,8 @@ enum class CharacterRole
     Guard,
     Player,
     Merchant,
-    Banker
+    Banker,
+    RelayClient
 };
 
 namespace Characters
@@ -23,5 +26,6 @@ namespace Characters
         float time,
         CharacterRole role,
         Vec3 facing,
-        int activity = 0);
+        int activity = 0,
+        std::size_t variant = 0);
 }

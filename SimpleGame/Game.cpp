@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include <chrono>
 #include "Game.h"
+#include "CharacterKit.h"
 #include "Workshop.h"
 #include "Renderer.h"
 #include "Dependencies/freeglut.h"
@@ -67,7 +68,8 @@ namespace
         Vec3 facing,
         CharacterRole role = CharacterRole::Resident,
         float motion = 0,
-        int activity = 0)
+        int activity = 0,
+        size_t variant = 0)
     {
         Characters::Draw(r,
             p,
@@ -77,7 +79,8 @@ namespace
             float(glutGet(GLUT_ELAPSED_TIME)) * 0.001f,
             player ? CharacterRole::Player : role,
             facing,
-            activity);
+            activity,
+            variant);
     }
 
     void Cog(Renderer& r, Vec3 center, float radius, float angle, Color metal)
@@ -1953,7 +1956,8 @@ void Game::DrawWorld(Renderer& r)
             direction,
             v.role,
             (i == 0 ? riaMoving : v.moving) ? 1.0f : 0,
-            int(v.behavior.activity));
+            int(v.behavior.activity),
+            i);
         if (v.walks && v.activity == 1)
         {
             r.SetSurface(Surface::Wood);
@@ -2876,6 +2880,7 @@ void Game::DrawRepairHud(Renderer& r)
 void Game::PrepareAssets(Renderer& r, const std::function<void()>& refresh)
 {
     r.BeginPreparation(refresh);
+    CharacterKit::Load();
     DrawWorkshop(r);
     Workshop::DrawResidence(r);
     DrawWorld(r);

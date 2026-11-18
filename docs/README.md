@@ -9,6 +9,7 @@
 | [첫 성장 레벨](First_Level_Prototype.md) | 일상 정비→침식 발견의 이야기·동물 반응·성장·저장과 확인 항목 |
 | [마을 배치](Town_Layout_Update.md) | 도로·건물·출입구·밀도와 이동 중 준비 비용 |
 | [시각 제작 기준](Steampunk_Art_Direction.md) | 19세기 스팀펑크 외형과 구역별 표현 |
+| [캐릭터 모델 키트](Character_Kit.md) | Blender 파트 조합, 게임 적용과 모델 갱신 방법 |
 | [Actor와 SceneGraph](Actor_Scene_Graph.md) | 객체 소유·계층·갱신·렌더링과 수명 관리 |
 | [거리의 이동과 손님 의뢰](Town_Life_And_Story.md) | 차량 양보·성격별 보행·튜토리얼 이후 이야기 |
 | [마을 배치도](Town_Layout.svg) | 고정 배치 데이터를 표시한 평면도 |

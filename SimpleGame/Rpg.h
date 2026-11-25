@@ -27,7 +27,8 @@ namespace Rpg
     {
         Neutral,
         Friendly,
-        Eroded
+        Eroded,
+        Predatory
     };
     constexpr float ClientDelay = 30.0f;
     Temperament AnimalTemperament(int id);
@@ -50,6 +51,7 @@ struct EnemyRuntime
 {
     Vec3 position, direction = Vec3(0, 0, -1);
     bool provoked = false, moving = false;
+    bool running = false, hunting = false;
     float fear = 0, stride = 0;
     int health = 0;
     float cooldown = 0, windup = 0, hitFlash = 0;

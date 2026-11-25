@@ -1,6 +1,7 @@
 """Build the Ernheim character library with Blender's background Python."""
 
 import json
+import sys
 from math import cos, pi, sin
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from mathutils import Vector
 
 
 OUT = Path(__file__).resolve().parent
+sys.path.insert(0, str(OUT))
 EXPORT = OUT / "glb"
 EXPORT.mkdir(exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -71,6 +73,16 @@ class Part:
 
     def loft(self, rings, mat, n=10):
         """Each ring is x, y, z, radius X, radius Y, ordered bottom to top."""
+        if self.slot in {"sleeves", "lower"}:
+            joint = 1.095 if self.slot == "sleeves" else .489
+            extra = []
+            for a, b in zip(rings, rings[1:]):
+                extra.append(a)
+                for z in (joint - .04, joint, joint + .04):
+                    if a[2] < z < b[2]:
+                        t = (z - a[2]) / (b[2] - a[2])
+                        extra.append(tuple(x + (y - x) * t for x, y in zip(a, b)))
+            rings = extra + [rings[-1]]
         points = [(x + rx * cos(i * 2 * pi / n), y + ry * sin(i * 2 * pi / n), z)
                   for x, y, z, rx, ry in rings for i in range(n)]
         faces = [tuple(reversed(range(n)))]
@@ -488,3 +500,7 @@ bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=str(OUT / "Ernheim_Character_Kit.blend"), compress=True)
 ground.hide_set(False)
 bpy.ops.render.render(write_still=True)
+
+# Keep static interchange files for the game packer and author a separate animated library.
+from Rig_Character_Kit import build_rigged_library
+build_rigged_library(OUT)

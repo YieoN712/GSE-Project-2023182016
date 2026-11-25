@@ -54,7 +54,11 @@ Vec3 Rpg::LegacyEnemySpawn(int id)
 
 Rpg::Temperament Rpg::AnimalTemperament(int id)
 {
-    return id >= 4 ? Temperament::Eroded : id % 2 ? Temperament::Friendly : Temperament::Neutral;
+    if (id >= 4)
+        return Temperament::Eroded;
+    if (id == 2)
+        return Temperament::Predatory;
+    return id % 2 ? Temperament::Friendly : Temperament::Neutral;
 }
 
 Vec3 Rpg::PackCenter()

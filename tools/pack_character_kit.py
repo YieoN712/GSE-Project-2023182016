@@ -4,12 +4,16 @@ import argparse
 import json
 import math
 import struct
+import sys
 from pathlib import Path
 
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets" / "characters"
 OUTPUT = ASSETS / "Ernheim.charmesh"
-MAGIC = b"GDCHAR01"
+sys.path.insert(0, str(ASSETS))
+from Character_Rig import weights
+
+MAGIC = b"GDCHAR02"
 VERTEX = struct.Struct("<9f4B")
 
 
@@ -46,20 +50,8 @@ def accessor(document, binary, index, layout, component_type, shape):
     return [layout.unpack_from(binary, start + i * stride) for i in range(count)]
 
 
-def smooth_weight(value):
-    t = min(1.0, max(0.0, value))
-    return round(255 * t * t * (3 - 2 * t))
-
-
 def limb(slot, position):
-    x, y, _ = position
-    right = int(x > 0)
-    if slot in {"sleeves", "hands"}:
-        return 1 + right, smooth_weight((1.36 - y) / .19)
-    if slot in {"lower", "feet"}:
-        weight = 255 if slot == "feet" else smooth_weight((.87 - y) / .17)
-        return 3 + right, weight
-    return 0, 0
+    return weights(slot, position)
 
 
 def primitives(path, parts):
@@ -87,7 +79,7 @@ def primitives(path, parts):
             if len(positions) != len(normals) or len(indices) % 3:
                 raise ValueError(f"{path}: inconsistent triangle data")
             yield [
-                (*p, *n, red, green, blue, surface, *limb(slot, p), 0)
+                (*p, *n, red, green, blue, surface, *limb(slot, p))
                 for p, n in zip(positions, normals)
             ], [i for (i,) in indices]
 

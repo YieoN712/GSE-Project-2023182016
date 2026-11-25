@@ -32,6 +32,7 @@
     <ClInclude Include="NpcBehavior.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="Characters.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="CharacterKit.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="Fauna.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="OpenWorld.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="Game.h">
       <Filter>헤더 파일</Filter>
@@ -64,6 +65,7 @@
     <ClCompile Include="NpcBehavior.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="Characters.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="CharacterKit.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="Fauna.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="OpenWorld.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="RendererPipeline.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="Game.cpp">

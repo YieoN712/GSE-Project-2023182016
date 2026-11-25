@@ -296,9 +296,10 @@ void Game::MoveResident(Villager& v, size_t index, Vec3 target, float speed, flo
     }
     if (WalkableStreet(p) && CanStand(p, false) && Length(p - state.player) > .65f)
     {
+        const float distance = Length(Vec3(p.x - v.position.x, 0, p.z - v.position.z));
         v.direction = Normalize(p - v.position);
-        v.moving = Length(p - v.position) > .00001f;
+        v.moving = distance > .00001f;
         v.position = p;
-        v.stride += dt * speed * 3;
+        v.stride += distance * 3;
     }
 }

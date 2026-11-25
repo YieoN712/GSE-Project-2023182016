@@ -28,7 +28,7 @@ struct Villager
     bool interactive = false, moving = false;
     CharacterRole role = CharacterRole::Resident;
     Vec3 goal, direction = Vec3(0, 0, 1);
-    float stride = 0, pause = 0;
+    float stride = 0, pause = 0, animationMotion = 0;
     std::vector<Vec3> routine, path;
     size_t routineStop = 0, pathStop = 0;
     int activity = 0;
@@ -203,6 +203,7 @@ private:
     float walkedDistance = 0, clientArrivalTime = 0;
     bool moving = false;
     bool running = false;
+    float animationMotion = 0;
     RepairMinigame repair;
     int repairTarget = -1;
 

@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Game.h"
+#include "Fauna.h"
 #include "Renderer.h"
 #include <algorithm>
 
@@ -273,87 +274,106 @@ void Game::DrawRpg(Renderer& r)
             r.Ring(p + Vec3(0, .06f, 0), 1.9f, .09f, Color(1, .15f, .08f), .6f);
         bool eroded = Rpg::AnimalTemperament(id) == Rpg::Temperament::Eroded;
         bool deer = id % 2 != 0;
-        Color body = enemy.hitFlash > 0 ? Color(.88f, .61f, .46f)
-                     : eroded           ? Color(.22f, .17f, .23f)
-                     : deer             ? Color(.58f, .43f, .28f)
-                                        : Color(.37f, .31f, .24f);
-        float yaw = std::atan2(-enemy.direction.x, -enemy.direction.z);
-        std::string key = std::string("fauna_body_v1_") + (eroded ? "eroded_" : "ordinary_") +
-                          (deer ? "deer_" : "boar_") + (enemy.hitFlash > 0 ? "hit" : "normal");
-        if (r.BeginModel(key, p, 1, 1, yaw))
+        const auto species = eroded
+                                 ? (deer ? Fauna::Species::ErodedDeer : Fauna::Species::ErodedWolf)
+                             : deer    ? Fauna::Species::Deer
+                             : id == 2 ? Fauna::Species::Wolf
+                                       : Fauna::Species::Fox;
+        const float facing = std::atan2(enemy.direction.x, enemy.direction.z);
+        if (!Fauna::Draw(r,
+                species,
+                p,
+                facing,
+                enemy.stride,
+                time + id,
+                enemy.moving,
+                enemy.running,
+                enemy.windup,
+                enemy.hitFlash > 0))
         {
+            Color body = enemy.hitFlash > 0 ? Color(.88f, .61f, .46f)
+                         : eroded           ? Color(.22f, .17f, .23f)
+                         : deer             ? Color(.58f, .43f, .28f)
+                                            : Color(.37f, .31f, .24f);
+            float yaw = std::atan2(-enemy.direction.x, -enemy.direction.z);
+            std::string key = std::string("fauna_body_v1_") + (eroded ? "eroded_" : "ordinary_") +
+                              (deer ? "deer_" : "boar_") + (enemy.hitFlash > 0 ? "hit" : "normal");
+            if (r.BeginModel(key, p, 1, 1, yaw))
+            {
+                r.SetSurface(Surface::Cloth);
+                r.Ellipsoid(Vec3(0, .72f, 0),
+                    deer ? Vec3(.37f, .42f, .64f) : Vec3(.49f, .43f, .65f),
+                    body);
+                r.Ellipsoid(Vec3(0, 1.04f, -.5f),
+                    deer ? Vec3(.20f, .29f, .30f) : Vec3(.30f, .25f, .35f),
+                    body);
+                r.Ellipsoid(Vec3(0, .95f, -.77f), Vec3(.18f, .13f, .17f), Color(.25f, .21f, .18f));
+                for (int side : {-1, 1})
+                {
+                    r.Ellipsoid(Vec3(side * .23f, 1.25f, -.48f), Vec3(.10f, .20f, .07f), body);
+                    r.Ellipsoid(Vec3(side * .16f, 1.08f, -.73f),
+                        Vec3(.035f, .04f, .025f),
+                        eroded ? Color(.73f, .28f, .46f) : Color(.14f, .12f, .10f),
+                        eroded ? .35f : 0);
+                    if (deer)
+                    {
+                        Vec3 root(side * .14f, 1.25f, -.51f), tip(side * .32f, 1.80f, -.38f);
+                        r.Cylinder(root, tip, .035f, Color(.61f, .54f, .41f));
+                        r.Cylinder(root + (tip - root) * .55f,
+                            Vec3(side * .46f, 1.65f, -.53f),
+                            .025f,
+                            Color(.61f, .54f, .41f));
+                    }
+                    else
+                    {
+                        r.Cylinder(Vec3(side * .17f, .87f, -.78f),
+                            Vec3(side * .24f, 1.03f, -.87f),
+                            .035f,
+                            Color(.72f, .68f, .55f));
+                    }
+                }
+                r.Cylinder(Vec3(0, .75f, .56f), Vec3(.08f, .83f, .95f), deer ? .045f : .065f, body);
+                if (eroded)
+                {
+                    r.SetSurface(Surface::Stone);
+                    for (int crystal = 0; crystal < 5; ++crystal)
+                        r.Cone(Vec3((crystal % 2 ? -.24f : .20f), .94f, .45f - crystal * .2f),
+                            .14f,
+                            .43f + (crystal % 3) * .13f,
+                            Color(.27f, .16f, .34f),
+                            6,
+                            .18f);
+                    r.Cylinder(Vec3(-.38f, .65f, -.20f),
+                        Vec3(.30f, .95f, .30f),
+                        .065f,
+                        Color(.45f, .24f, .46f));
+                }
+                r.EndModel();
+            }
             r.SetSurface(Surface::Cloth);
-            r.Ellipsoid(Vec3(0, .72f, 0),
-                deer ? Vec3(.37f, .42f, .64f) : Vec3(.49f, .43f, .65f),
-                body);
-            r.Ellipsoid(Vec3(0, 1.04f, -.5f),
-                deer ? Vec3(.20f, .29f, .30f) : Vec3(.30f, .25f, .35f),
-                body);
-            r.Ellipsoid(Vec3(0, .95f, -.77f), Vec3(.18f, .13f, .17f), Color(.25f, .21f, .18f));
             for (int side : {-1, 1})
-            {
-                r.Ellipsoid(Vec3(side * .23f, 1.25f, -.48f), Vec3(.10f, .20f, .07f), body);
-                r.Ellipsoid(Vec3(side * .16f, 1.08f, -.73f),
-                    Vec3(.035f, .04f, .025f),
-                    eroded ? Color(.73f, .28f, .46f) : Color(.14f, .12f, .10f),
-                    eroded ? .35f : 0);
-                if (deer)
+                for (int end : {-1, 1})
                 {
-                    Vec3 root(side * .14f, 1.25f, -.51f), tip(side * .32f, 1.80f, -.38f);
-                    r.Cylinder(root, tip, .035f, Color(.61f, .54f, .41f));
-                    r.Cylinder(root + (tip - root) * .55f,
-                        Vec3(side * .46f, 1.65f, -.53f),
-                        .025f,
-                        Color(.61f, .54f, .41f));
+                    float swing =
+                        enemy.moving
+                            ? std::sin(enemy.stride + (side == end ? 0 : 3.14159265f)) * .18f
+                            : 0;
+                    Vec3 hip(side * (deer ? .25f : .33f), .67f, end * .39f);
+                    Vec3 knee(side * (deer ? .26f : .34f), .36f, end * .39f + swing * .5f);
+                    Vec3 foot(side * (deer ? .26f : .34f),
+                        .09f + (std::max)(0.0f, swing) * .35f,
+                        end * .39f + swing);
+                    r.Cylinder(p + Town::Rotate(hip, yaw),
+                        p + Town::Rotate(knee, yaw),
+                        deer ? .065f : .09f,
+                        body);
+                    r.Cylinder(p + Town::Rotate(knee, yaw),
+                        p + Town::Rotate(foot, yaw),
+                        deer ? .05f : .075f,
+                        body);
                 }
-                else
-                {
-                    r.Cylinder(Vec3(side * .17f, .87f, -.78f),
-                        Vec3(side * .24f, 1.03f, -.87f),
-                        .035f,
-                        Color(.72f, .68f, .55f));
-                }
-            }
-            r.Cylinder(Vec3(0, .75f, .56f), Vec3(.08f, .83f, .95f), deer ? .045f : .065f, body);
-            if (eroded)
-            {
-                r.SetSurface(Surface::Stone);
-                for (int crystal = 0; crystal < 5; ++crystal)
-                    r.Cone(Vec3((crystal % 2 ? -.24f : .20f), .94f, .45f - crystal * .2f),
-                        .14f,
-                        .43f + (crystal % 3) * .13f,
-                        Color(.27f, .16f, .34f),
-                        6,
-                        .18f);
-                r.Cylinder(Vec3(-.38f, .65f, -.20f),
-                    Vec3(.30f, .95f, .30f),
-                    .065f,
-                    Color(.45f, .24f, .46f));
-            }
-            r.EndModel();
         }
-        r.SetSurface(Surface::Cloth);
-        for (int side : {-1, 1})
-            for (int end : {-1, 1})
-            {
-                float swing = enemy.moving
-                                  ? std::sin(enemy.stride + (side == end ? 0 : 3.14159265f)) * .18f
-                                  : 0;
-                Vec3 hip(side * (deer ? .25f : .33f), .67f, end * .39f);
-                Vec3 knee(side * (deer ? .26f : .34f), .36f, end * .39f + swing * .5f);
-                Vec3 foot(side * (deer ? .26f : .34f),
-                    .09f + (std::max)(0.0f, swing) * .35f,
-                    end * .39f + swing);
-                r.Cylinder(p + Town::Rotate(hip, yaw),
-                    p + Town::Rotate(knee, yaw),
-                    deer ? .065f : .09f,
-                    body);
-                r.Cylinder(p + Town::Rotate(knee, yaw),
-                    p + Town::Rotate(foot, yaw),
-                    deer ? .05f : .075f,
-                    body);
-            }
-        if (eroded || enemy.provoked || enemy.fear > 0 || enemy.hitFlash > 0)
+        if (eroded || enemy.provoked || enemy.fear > 0 || enemy.hitFlash > 0 || enemy.windup > 0)
         {
             r.SetSurface(Surface::Plain);
             r.Box(p + Vec3(0, 2.04f, 0), Vec3(.9f, .05f, .08f), Color(.20f, .12f, .12f));
@@ -422,10 +442,12 @@ void Game::UpdateEnemy(int id, float dt)
     auto temperament = Rpg::AnimalTemperament(id);
     bool eroded = temperament == Rpg::Temperament::Eroded;
     bool friendly = temperament == Rpg::Temperament::Friendly;
+    bool predatory = temperament == Rpg::Temperament::Predatory;
     animal.hitFlash = (std::max)(0.0f, animal.hitFlash - dt);
     animal.cooldown = (std::max)(0.0f, animal.cooldown - dt);
     animal.fear = (std::max)(0.0f, animal.fear - dt);
     animal.moving = false;
+    animal.running = false;
     float distance = Distance(state.player, animal.position);
     Vec3 home = Rpg::EnemySpawn(id);
     if (!eroded && !friendly && distance > 12)
@@ -463,8 +485,10 @@ void Game::UpdateEnemy(int id, float dt)
         }
         return;
     }
-    bool chasing = !friendly && (eroded || animal.provoked) && distance < (eroded ? 8 : 11) &&
-                   Distance(state.player, home) < 14;
+    const bool hunting = predatory && distance < (animal.hunting ? 8.0f : 5.5f);
+    bool chasing = !friendly && (eroded || animal.provoked || hunting) &&
+                   distance < (eroded ? 8 : 11) && Distance(state.player, home) < 14;
+    animal.hunting = predatory && chasing;
     if (chasing && distance < 1.5f && animal.cooldown <= 0)
     {
         animal.windup = .65f;
@@ -486,7 +510,7 @@ void Game::UpdateEnemy(int id, float dt)
     else if (chasing)
     {
         goal = state.player;
-        speed = eroded ? 1.8f : 1.6f;
+        speed = predatory ? 2.35f : eroded ? 1.8f : 1.6f;
     }
     else if (Distance(animal.position, home) < 6 && animal.fear <= 0 && !animal.provoked)
     {
@@ -505,7 +529,13 @@ void Game::UpdateEnemy(int id, float dt)
         animal.position = p;
         animal.direction = direction;
         animal.moving = true;
-        animal.stride += dt * speed * 4;
+        animal.running = fleeing || chasing;
+        const bool deer = id % 2 != 0;
+        const float phasePerMeter = animal.running ? (deer ? 4.2f : 5.5f)
+                                                   : (deer         ? 7.0f
+                                                         : id == 0 ? 11.0f
+                                                                   : 8.0f);
+        animal.stride = std::fmod(animal.stride + dt * speed * phasePerMeter, 6.28318531f);
         break;
     }
 }

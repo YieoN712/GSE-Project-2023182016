@@ -27,7 +27,7 @@ namespace
     struct PackedVertex
     {
         float position[3], normal[3], albedo[3];
-        std::uint8_t surface, joint, weight, padding;
+        std::uint8_t surface, joint, weight, bendWeight;
     };
 
     static_assert(sizeof(PackedVertex) == 40,
@@ -62,6 +62,7 @@ namespace
             return std::isfinite(value) && value >= min && value <= max;
         };
         return vertex.joint < 5 &&
+               (vertex.joint != 0 || (vertex.weight == 0 && vertex.bendWeight == 0)) &&
                (vertex.surface == 0 || vertex.surface == 4 || vertex.surface == 5) &&
                std::all_of(
                    std::begin(vertex.position),
@@ -92,7 +93,7 @@ namespace
         std::uint32_t count = 0;
         input.read(magic, sizeof(magic));
         input.read(reinterpret_cast<char*>(&count), sizeof(count));
-        if (!input || std::string(magic, sizeof(magic)) != "GDCHAR01" || count != result.size())
+        if (!input || std::string(magic, sizeof(magic)) != "GDCHAR02" || count != result.size())
             return false;
 
         for (auto& mesh : result)
@@ -159,6 +160,39 @@ namespace
         const float s = std::sin(angle), c = std::cos(angle);
         return {s, c, pivotY * (1 - c) + pivotZ * s + lift, pivotZ * (1 - c) - pivotY * s};
     }
+
+    JointPose Combine(const JointPose& parent, const JointPose& child)
+    {
+        return {parent.sinAngle * child.cosAngle + parent.cosAngle * child.sinAngle,
+            parent.cosAngle * child.cosAngle - parent.sinAngle * child.sinAngle,
+            parent.cosAngle * child.y - parent.sinAngle * child.z + parent.y,
+            parent.sinAngle * child.y + parent.cosAngle * child.z + parent.z};
+    }
+
+    Vec3 Apply(const JointPose& pose, Vec3 point, bool normal = false)
+    {
+        return Vec3(point.x,
+            point.y * pose.cosAngle - point.z * pose.sinAngle + (normal ? 0 : pose.y),
+            point.y * pose.sinAngle + point.z * pose.cosAngle + (normal ? 0 : pose.z));
+    }
+
+    // Matches assets/characters/Character_Rig.py; exported weights share this bind pose.
+    float RigHeight(float z)
+    {
+        constexpr float oldHeight[] = {.245f, .88f, 1.25f, 1.395f, 1.50f};
+        constexpr float newHeight[] = {.245f, .925f, 1.28f, 1.43f, 1.50f};
+        if (z <= oldHeight[0] || z >= oldHeight[4])
+            return z;
+        for (int i = 1; i < 5; ++i)
+        {
+            if (z <= oldHeight[i])
+            {
+                const float t = (z - oldHeight[i - 1]) / (oldHeight[i] - oldHeight[i - 1]);
+                return newHeight[i - 1] + t * (newHeight[i] - newHeight[i - 1]);
+            }
+        }
+        return z;
+    }
 }
 
 void CharacterKit::Load()
@@ -192,33 +226,65 @@ bool CharacterKit::Draw(Renderer& renderer,
     if (mesh.vertices.empty())
         return false;
 
-    const float stride = std::sin(phase) * motion;
-    const float bob = std::sin(phase * 2) * .016f * motion +
-                      std::sin(time * 1.7f + position.x) * .006f * (1 - motion);
+    const float move = Clamp(motion, 0, 1), run = Clamp(motion - 1, 0, 1);
+    const float bob = move * (.014f + run * .018f) * (1 - std::cos(2 * phase));
     const auto task = static_cast<NpcBehavior::Activity>(activity);
-    const bool working = task == NpcBehavior::Activity::Repair ||
-                         task == NpcBehavior::Activity::Ledger ||
-                         task == NpcBehavior::Activity::Gather;
-    std::array<JointPose, 5> joints;
+    float lean = move * (.025f + .10f * run) + (1 - move) * .008f * std::sin(time * 1.7f);
+    if (task == NpcBehavior::Activity::Gather)
+        lean += .16f * (1 - move);
+    std::array<JointPose, 9> joints;
+    joints[0] = Swing(lean, RigHeight(.88f), 0, bob);
     for (std::size_t side = 0; side < 2; ++side)
     {
-        const float swing = side == 0 ? stride : -stride;
-        float arm = swing * .30f;
-        if (motion < .1f && working)
+        const float cycle = phase + float(side) * 3.14159265f;
+        const float stride = std::sin(cycle) * move;
+        const float recoveryPhase = (std::max)(0.0f, std::cos(cycle));
+        const float recovery = recoveryPhase * recoveryPhase * move;
+        const float oscillation = std::sin(time * 3 + float(side) * .9f);
+        float reach = 0, elbow = -.12f;
+        switch (task)
         {
-            const float reach = task == NpcBehavior::Activity::Gather ? .45f : .72f;
-            arm = -reach + std::sin(time * 3 + float(side)) * .12f;
+        case NpcBehavior::Activity::Repair:
+            reach = -.62f + .09f * oscillation;
+            elbow = -.72f + .19f * oscillation;
+            break;
+        case NpcBehavior::Activity::Ledger:
+            reach = -.35f;
+            elbow = -1.02f + (side ? .10f * oscillation : 0);
+            break;
+        case NpcBehavior::Activity::Gather:
+            reach = -.48f + .12f * oscillation;
+            elbow = -.42f + .12f * oscillation;
+            break;
+        case NpcBehavior::Activity::Teach:
+        case NpcBehavior::Activity::Sell:
+            reach = side ? -.32f : 0;
+            elbow = side ? -.58f + .20f * std::sin(time * 1.8f) : -.12f;
+            break;
+        case NpcBehavior::Activity::Rest:
+            reach = .05f;
+            elbow = -.22f;
+            break;
+        default:
+            break;
         }
-        joints[1 + side] = Swing(arm, 1.32f, -.008f);
-
-        const float angle = -swing * .36f;
-        const float toe = angle >= 0 ? .16f : -.09f;
-        const float stanceRise = .87f * (1 - std::cos(angle)) - (toe + .008f) * std::sin(angle);
-        const float lift = .07f * (std::max)(0.0f, swing) - stanceRise - bob;
-        joints[3 + side] = Swing(angle, .87f, -.008f, lift);
+        const float arm = stride * (.32f + run * .30f) * move + reach * (1 - move);
+        const float forearm =
+            (-.12f - run * .85f - (std::max)(0.0f, -stride) * .22f) * move + elbow * (1 - move);
+        joints[1 + side] = Combine(joints[0], Swing(arm, RigHeight(1.302f), -.007f));
+        joints[5 + side] = Combine(joints[1 + side], Swing(forearm, RigHeight(1.095f), -.014f));
+        joints[3 + side] =
+            Combine(joints[0], Swing(-stride * (.36f + run * .38f), RigHeight(.879f), -.008f));
+        joints[7 + side] = Combine(joints[3 + side],
+            Swing(recovery * (.72f + run * .65f), RigHeight(.489f), .001f));
+        float sole = 100;
+        for (float z : {-.09f, .036f, .156f})
+            sole = (std::min)(sole, Apply(joints[7 + side], Vec3(0, 0, z)).y);
+        const float offset = recovery * (.055f + run * .10f) - sole;
+        joints[3 + side].y += offset;
+        joints[7 + side].y += offset;
     }
 
-    position.y += bob;
     const Vec3 right(facing.z, 0, -facing.x);
     const auto rotate = [&](Vec3 v)
     {
@@ -230,21 +296,24 @@ bool CharacterKit::Draw(Renderer& renderer,
         const auto& vertex = mesh.vertices[i];
         Vec3 point(vertex.position[0], vertex.position[1], vertex.position[2]);
         Vec3 normal(vertex.normal[0], vertex.normal[1], vertex.normal[2]);
-        if (vertex.weight != 0)
+        const Vec3 bodyPoint = Apply(joints[0], point);
+        const Vec3 bodyNormal = Apply(joints[0], normal, true);
+        Vec3 posedPoint = bodyPoint, posedNormal = bodyNormal;
+        if (vertex.joint != 0 && vertex.weight != 0)
         {
             const auto& joint = joints[vertex.joint];
+            const auto& distal = joints[vertex.joint + 4];
             const float weight = vertex.weight / 255.0f;
-            const Vec3 posedPoint(point.x,
-                point.y * joint.cosAngle - point.z * joint.sinAngle + joint.y,
-                point.y * joint.sinAngle + point.z * joint.cosAngle + joint.z);
-            const Vec3 posedNormal(normal.x,
-                normal.y * joint.cosAngle - normal.z * joint.sinAngle,
-                normal.y * joint.sinAngle + normal.z * joint.cosAngle);
-            point = point + (posedPoint - point) * weight;
-            normal = normal + (posedNormal - normal) * weight;
+            const float bend = vertex.bendWeight / 255.0f;
+            const Vec3 upper = Apply(joint, point), lower = Apply(distal, point);
+            const Vec3 upperNormal = Apply(joint, normal, true);
+            const Vec3 lowerNormal = Apply(distal, normal, true);
+            posedPoint = bodyPoint + (upper + (lower - upper) * bend - bodyPoint) * weight;
+            posedNormal = bodyNormal +
+                          (upperNormal + (lowerNormal - upperNormal) * bend - bodyNormal) * weight;
         }
-        poseVertices[i] = {position + rotate(point),
-            rotate(normal),
+        poseVertices[i] = {position + rotate(posedPoint),
+            rotate(Normalize(posedNormal)),
             Color(vertex.albedo[0], vertex.albedo[1], vertex.albedo[2]),
             0,
             float(vertex.surface)};

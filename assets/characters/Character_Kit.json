@@ -8,7 +8,89 @@
   },
   "pivot": "shared feet center (0,0,0)",
   "scale": "1 unit = 1 meter",
-  "rig": null,
+  "rig": {
+    "bones": [
+      "body",
+      "upper_arm.L",
+      "upper_arm.R",
+      "thigh.L",
+      "thigh.R",
+      "forearm.L",
+      "forearm.R",
+      "shin.L",
+      "shin.R"
+    ],
+    "parents": [
+      -1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "pivots_game_axes": [
+      [
+        0,
+        0.925,
+        0
+      ],
+      [
+        -0.172,
+        1.333793103448276,
+        -0.007
+      ],
+      [
+        0.172,
+        1.333793103448276,
+        -0.007
+      ],
+      [
+        -0.073,
+        0.9239291338582677,
+        -0.008
+      ],
+      [
+        0.073,
+        0.9239291338582677,
+        -0.008
+      ],
+      [
+        -0.22,
+        1.131283783783784,
+        -0.014
+      ],
+      [
+        0.22,
+        1.131283783783784,
+        -0.014
+      ],
+      [
+        -0.087,
+        0.5062913385826772,
+        0.001
+      ],
+      [
+        0.087,
+        0.5062913385826772,
+        0.001
+      ]
+    ],
+    "clips": [
+      "Idle",
+      "Walk",
+      "Run",
+      "Repair",
+      "Gather",
+      "Ledger",
+      "Sell",
+      "Rest"
+    ],
+    "format": "GDCHAR02",
+    "animated_glb": "glb/protagonist_animated.glb"
+  },
   "fit": {
     "neck_center_z": 1.4041,
     "waist_z": 0.9586,
@@ -110,7 +192,7 @@
     },
     "sleeves_work_jacket": {
       "slot": "sleeves",
-      "triangles": 304,
+      "triangles": 384,
       "file": "glb/sleeves_work_jacket.glb"
     },
     "upper_market_shawl": {
@@ -120,7 +202,7 @@
     },
     "sleeves_market_shawl": {
       "slot": "sleeves",
-      "triangles": 304,
+      "triangles": 384,
       "file": "glb/sleeves_market_shawl.glb"
     },
     "upper_field_coat": {
@@ -130,7 +212,7 @@
     },
     "sleeves_field_coat": {
       "slot": "sleeves",
-      "triangles": 304,
+      "triangles": 384,
       "file": "glb/sleeves_field_coat.glb"
     },
     "upper_formal_coat": {
@@ -140,7 +222,7 @@
     },
     "sleeves_formal_coat": {
       "slot": "sleeves",
-      "triangles": 304,
+      "triangles": 384,
       "file": "glb/sleeves_formal_coat.glb"
     },
     "hero_workwear": {
@@ -150,22 +232,22 @@
     },
     "hero_sleeves": {
       "slot": "sleeves",
-      "triangles": 360,
+      "triangles": 440,
       "file": "glb/hero_sleeves.glb"
     },
     "lower_charcoal": {
       "slot": "lower",
-      "triangles": 260,
+      "triangles": 340,
       "file": "glb/lower_charcoal.glb"
     },
     "lower_canvas": {
       "slot": "lower",
-      "triangles": 284,
+      "triangles": 364,
       "file": "glb/lower_canvas.glb"
     },
     "lower_indigo": {
       "slot": "lower",
-      "triangles": 284,
+      "triangles": 364,
       "file": "glb/lower_indigo.glb"
     },
     "feet_work_boots": {
@@ -214,7 +296,7 @@
         "hero_apron_harness",
         "hero_sleeves"
       ],
-      "triangles": 3166
+      "triangles": 3326
     },
     "02_Worker": {
       "parts": [
@@ -228,7 +310,7 @@
         "headwear_work_cap",
         "sleeves_work_jacket"
       ],
-      "triangles": 2402
+      "triangles": 2562
     },
     "03_Field_Resident": {
       "parts": [
@@ -241,7 +323,7 @@
         "feet_town_boots",
         "sleeves_field_coat"
       ],
-      "triangles": 2238
+      "triangles": 2398
     },
     "04_Banker": {
       "parts": [
@@ -255,7 +337,7 @@
         "headwear_top_hat",
         "sleeves_formal_coat"
       ],
-      "triangles": 2454
+      "triangles": 2614
     },
     "05_Market_Vendor": {
       "parts": [
@@ -268,7 +350,7 @@
         "feet_town_boots",
         "sleeves_market_shawl"
       ],
-      "triangles": 2181
+      "triangles": 2341
     }
   }
 }

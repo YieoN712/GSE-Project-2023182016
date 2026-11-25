@@ -2,6 +2,7 @@
 #include <chrono>
 #include "Game.h"
 #include "CharacterKit.h"
+#include "Fauna.h"
 #include "Workshop.h"
 #include "Renderer.h"
 #include "Dependencies/freeglut.h"
@@ -371,6 +372,7 @@ void Game::ClearInput()
         key = false;
     moving = false;
     running = false;
+    animationMotion = 0;
 }
 
 void Game::Update(float dt)
@@ -1737,7 +1739,7 @@ void Game::DrawWorkshop(Renderer& r)
         true,
         facing,
         CharacterRole::Player,
-        moving ? 1.0f : 0,
+        animationMotion,
         repairTarget >= 0 ? int(NpcBehavior::Activity::Repair) : 0);
     int nearestId = NearestInteraction();
     if (nearestId >= 0)
@@ -1955,7 +1957,7 @@ void Game::DrawWorld(Renderer& r)
             false,
             direction,
             v.role,
-            (i == 0 ? riaMoving : v.moving) ? 1.0f : 0,
+            v.animationMotion,
             int(v.behavior.activity),
             i);
         if (v.walks && v.activity == 1)
@@ -1973,7 +1975,7 @@ void Game::DrawWorld(Renderer& r)
         true,
         facing,
         CharacterRole::Player,
-        moving ? 1.0f : 0,
+        animationMotion,
         repairTarget >= 0 ? int(NpcBehavior::Activity::Repair) : 0);
     for (const auto& step : footsteps)
     {
@@ -2881,6 +2883,7 @@ void Game::PrepareAssets(Renderer& r, const std::function<void()>& refresh)
 {
     r.BeginPreparation(refresh);
     CharacterKit::Load();
+    Fauna::Load();
     DrawWorkshop(r);
     Workshop::DrawResidence(r);
     DrawWorld(r);
@@ -2928,7 +2931,7 @@ void Game::UpdatePlayer(float dt)
         if (std::abs(next.y - state.player.y) < .25f && CanStand(next, state.inWorkshop))
             state.player = next;
         float distance = GroundDistance(previousPosition, state.player);
-        walkCycle += distance * 5.0f;
+        walkCycle += distance * (running ? 2.2f : 3.0f);
         if (distance < 0.0001f)
             moving = false;
         if (!state.inWorkshop && distance > 0)
@@ -3185,6 +3188,11 @@ void Game::InitializeScene()
             [this](float dt)
             {
                 UpdatePlayer(dt);
+                if (!paused && !journal && dialogue.empty() && shop < 0 && repairTarget < 0)
+                {
+                    const float target = moving ? (running ? 2.0f : 1.0f) : 0;
+                    animationMotion += (target - animationMotion) * (1 - std::exp(-12 * dt));
+                }
             });
     for (size_t i = 0; i < villagers.size(); ++i)
         scene.Place(entityScene, "npc_" + std::to_string(i), {villagers[i].position, 0, 1}, false)
@@ -3192,6 +3200,13 @@ void Game::InitializeScene()
                 [this, i](float dt)
                 {
                     UpdateVillager(i, dt);
+                    if (!paused && !journal && dialogue.empty() && shop < 0 && repairTarget < 0)
+                    {
+                        auto& villager = villagers[i];
+                        const float target = (i == 0 ? riaMoving : villager.moving) ? 1.0f : 0;
+                        villager.animationMotion +=
+                            (target - villager.animationMotion) * (1 - std::exp(-10 * dt));
+                    }
                 });
     InitializeTraffic();
     for (size_t i = 0; i < vehicles.size(); ++i)

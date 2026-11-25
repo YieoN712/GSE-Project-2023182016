@@ -173,6 +173,7 @@
     <ClInclude Include="NpcBehavior.h" />
     <ClInclude Include="Characters.h" />
     <ClInclude Include="CharacterKit.h" />
+    <ClInclude Include="Fauna.h" />
     <ClInclude Include="OpenWorld.h" />
     <ClInclude Include="Game.h" />
     <ClInclude Include="Math3D.h" />
@@ -195,6 +196,7 @@
     <ClCompile Include="NpcBehavior.cpp" />
     <ClCompile Include="Characters.cpp" />
     <ClCompile Include="CharacterKit.cpp" />
+    <ClCompile Include="Fauna.cpp" />
     <ClCompile Include="OpenWorld.cpp" />
     <ClCompile Include="RendererPipeline.cpp" />
     <ClCompile Include="Game.cpp" />
@@ -228,6 +230,7 @@
       <PrototypeShaders Include="$(ProjectDir)Shaders\*.vs;$(ProjectDir)Shaders\*.fs" />
       <PrototypeDlls Include="$(PrototypeDllDir)freeglut.dll;$(PrototypeDllDir)glew32.dll" />
       <CharacterMeshes Include="$(ProjectDir)..\assets\characters\Ernheim.charmesh" />
+      <CharacterMeshes Include="$(ProjectDir)..\assets\fauna\Ernheim.faunamesh" />
     </ItemGroup>
     <MakeDir Directories="$(OutDir)Shaders;$(OutDir)Assets\Characters" />
     <Copy SourceFiles="@(PrototypeShaders)" DestinationFolder="$(OutDir)Shaders" SkipUnchangedFiles="true" />

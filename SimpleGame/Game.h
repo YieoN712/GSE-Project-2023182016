@@ -14,6 +14,7 @@
 #include <functional>
 #include "SceneGraph.h"
 #include <queue>
+#include <future>
 
 class Renderer;
 
@@ -82,6 +83,9 @@ public:
     void SaveManually();
 
 private:
+    void PublishMonitorSnapshot(float dt);
+    float monitorCountdown = 0;
+    std::future<void> monitorWrite;
     void UpdateSimulation(float dt);
     void InitializeScene();
     void UpdatePlayer(float dt);

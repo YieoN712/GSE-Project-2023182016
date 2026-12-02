@@ -57,6 +57,7 @@
     <ClCompile Include="Workshop.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="ModelCache.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="GameStory.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="GameMonitor.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="GameTraffic.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="GameRpg.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="RepairMinigame.cpp"><Filter>소스 파일</Filter></ClCompile>

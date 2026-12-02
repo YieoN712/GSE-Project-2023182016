@@ -12,6 +12,7 @@
 | [캐릭터 모델 키트](Character_Kit.md) | Blender 파트 조합, 게임 적용과 모델 갱신 방법 |
 | [Actor와 SceneGraph](Actor_Scene_Graph.md) | 객체 소유·계층·갱신·렌더링과 수명 관리 |
 | [거리의 이동과 손님 의뢰](Town_Life_And_Story.md) | 차량 양보·성격별 보행·튜토리얼 이후 이야기 |
+| [NPC·마을 모니터](Npc_Monitor.md) | 로컬 웹에서 NPC 목표·마을 분위기·몹 집계 확인 |
 | [마을 배치도](Town_Layout.svg) | 고정 배치 데이터를 표시한 평면도 |
 | [참고 자료](reference/README.md) | 콘셉트 이미지와 제작 원문 |
 

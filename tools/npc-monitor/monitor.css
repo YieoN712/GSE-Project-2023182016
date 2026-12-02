@@ -1,0 +1,75 @@
+:root {
+    color-scheme: dark;
+    font-family: "Malgun Gothic", system-ui, sans-serif;
+    color: #ede8df;
+    background: #171b1b;
+    --panel: #212726;
+    --line: #343e3a;
+    --muted: #abb8b1;
+    --gold: #e4bd80;
+    --green: #a5d7bb;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+.wrap { width: min(1120px, calc(100% - 40px)); margin-inline: auto; }
+.top { border-bottom: 1px solid var(--line); background: #1d2221; }
+.masthead, .toolbar, .roster-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+.masthead { min-height: 65px; justify-content: space-between; }
+.title { color: var(--gold); font-size: 18px; font-weight: 700; }
+.title span { margin-left: 10px; color: var(--muted); font-size: 13px; font-weight: 400; }
+#connection { padding: 6px 10px; border: 1px solid var(--line); border-radius: 5px; }
+#connection.live, .friendly { color: var(--green); }
+.hostile { color: #f1a99e; }
+main { padding-block: 28px 48px; }
+.toolbar { color: var(--muted); margin-bottom: 16px; }
+#updated { margin-left: auto; font-size: 13px; }
+select, input {
+    font: inherit;
+    color: inherit;
+    padding: 8px 11px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: #191e1d;
+}
+select:disabled { opacity: 1; }
+.overview, .counts > div, .roster {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+}
+.overview {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 24px;
+    border-top: 2px solid #937548;
+}
+h1, h2, p, dl, dd { margin: 0; }
+h1 { font-size: clamp(28px, 4vw, 38px); }
+h2 { font-size: 18px; }
+p { margin-top: 8px; color: var(--muted); }
+.town-facts { display: grid; grid-template-columns: repeat(2, minmax(110px, 1fr)); gap: 14px 25px; }
+dt { color: var(--muted); font-size: 13px; }
+dd { margin-top: 4px; font-weight: 600; }
+.counts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 14px 0; }
+.counts > div { padding: 16px; }
+.counts dd { color: var(--gold); font-size: clamp(14px, 2vw, 20px); }
+.roster-head { padding: 16px; justify-content: space-between; }
+.table-scroll { overflow-x: auto; }
+table { width: 100%; min-width: 700px; border-collapse: collapse; text-align: left; font-size: 14px; }
+th, td { padding: 12px 16px; border-top: 1px solid var(--line); }
+th { color: var(--muted); font-size: 13px; }
+tbody tr:nth-child(even) { background: #1e2423; }
+td small { display: block; color: var(--muted); margin-top: 4px; }
+@media (max-width: 650px) {
+    .wrap { width: calc(100% - 24px); }
+    .counts { grid-template-columns: repeat(2, 1fr); }
+}

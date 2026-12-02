@@ -378,6 +378,7 @@ void Game::ClearInput()
 void Game::Update(float dt)
 {
     scene.Update(dt);
+    PublishMonitorSnapshot(dt);
 }
 
 void Game::UpdateSimulation(float dt)

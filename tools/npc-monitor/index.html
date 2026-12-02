@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>회색 새벽 · 마을 모니터</title>
+    <link rel="stylesheet" href="/monitor.css">
+    <script src="/monitor.js" defer></script>
+</head>
+<body>
+    <header class="top">
+        <div class="wrap masthead">
+            <span class="title">회색 새벽 <span>마을 모니터</span></span>
+            <span id="connection" role="status">연결 대기</span>
+        </div>
+    </header>
+    <main class="wrap">
+        <div class="toolbar">
+            <label for="town">마을</label>
+            <select id="town" disabled></select>
+            <span id="updated"></span>
+        </div>
+        <p id="empty">게임의 첫 상태를 기다리는 중입니다.</p>
+        <div id="dashboard" hidden>
+            <section class="overview" aria-labelledby="town-name">
+                <div>
+                    <h1 id="town-name"></h1>
+                    <p id="atmosphere"></p>
+                </div>
+                <dl class="town-facts">
+                    <div><dt>게임 시각</dt><dd id="clock"></dd></div>
+                    <div><dt>노점 영업</dt><dd id="market"></dd></div>
+                    <div><dt>순찰등 수리</dt><dd id="lamps"></dd></div>
+                    <div><dt>급수 중계기</dt><dd id="relay"></dd></div>
+                </dl>
+            </section>
+            <dl class="counts">
+                <div><dt>마을 NPC</dt><dd id="people"></dd></div>
+                <div><dt>이동 중인 NPC</dt><dd id="moving"></dd></div>
+                <div><dt>마을 내부 몹</dt><dd id="mobs"></dd></div>
+                <div><dt>인근 숲 몹</dt><dd id="forest"></dd></div>
+            </dl>
+            <section class="roster" aria-labelledby="roster-title">
+                <div class="roster-head">
+                    <h2 id="roster-title">NPC 목록</h2>
+                    <input id="search" type="search" aria-label="NPC 검색"
+                        placeholder="이름 · 직업 · 위치 검색">
+                </div>
+                <div class="table-scroll">
+                    <table>
+                        <thead>
+                            <tr><th scope="col">이름</th><th scope="col">직업</th>
+                                <th scope="col">현재 위치</th><th scope="col">현재 목표</th>
+                                <th scope="col">상태</th></tr>
+                        </thead>
+                        <tbody id="residents"></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+    </main>
+</body>
+</html>

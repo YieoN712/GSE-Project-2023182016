@@ -4,7 +4,7 @@
 
 ## 브랜치와 집 PC 작업 가져오기
 
-- 이번 NPC 모니터는 기존 `codex/npc-monitor` → 로컬 `master` → `Release` 순서로 반영했다. 이 PC의 원격 추적 정보에서 `origin/Release`는 모니터 커밋 `d6a08c6`을 가리킨다. 로컬 `master`는 같은 커밋이며 `origin/master`보다 두 커밋 앞서 있다.
+- 이번 NPC 모니터는 기존 `codex/npc-monitor` → 로컬 `master` → `Release` 순서로 반영했다. 이 PC에서 마지막으로 확인한 로컬 브랜치와 원격 추적 브랜치 `Release`·`master`는 모니터 커밋 `d6a08c6`을 가리킨다.
 - `f1cef70`에서 Visual Studio 중간 산출물 14개의 Git 추적을 해제했다. `x64/` 무시 규칙은 이미 있다. 집 PC에서도 기능 변경을 커밋할 때 소스·모델 자산만 골라 스테이징하고, 추적 중인 빌드 산출물 변경이 있으면 따로 분리한다.
 - 집 PC에서 먼저 `git status --short --branch`로 작업 상태를 확인한다. 모델·애니메이션에 미커밋 변경이 있다면 기존 체크아웃에서 임시 보관 브랜치를 만들고 필요한 소스·자산을 로컬 커밋으로 보존한다. 모델·애니메이션이 이미 커밋되어 있다면 해당 브랜치와 커밋을 확인해 둔다.
 - 보존이 끝나고 작업 트리가 깨끗해지면 `git fetch origin`을 실행한다. 로컬 `Release`가 원격을 따라갈 수 있는 상태라면 `git switch Release` 후 `git merge --ff-only origin/Release`로 갱신한다. 로컬 `Release`가 없는 경우에는 `git switch --track origin/Release`로 만든다. 빠른 전진이 거부되면 각 브랜치의 추가 커밋을 먼저 확인한다.

@@ -373,6 +373,7 @@ void Game::ClearInput()
     moving = false;
     running = false;
     animationMotion = 0;
+    repairDragging = false;
 }
 
 void Game::Update(float dt)
@@ -390,7 +391,10 @@ void Game::UpdateSimulation(float dt)
     if (repairTarget >= 0 && dialogue.empty())
     {
         moving = false;
-        repair.Update(dt);
+        if (repairTiming)
+        {
+            repair.Update(dt);
+        }
         return;
     }
 
@@ -454,7 +458,7 @@ void Game::KeyDown(unsigned char raw)
             toast = L"수리를 취소했습니다. 진행과 재료는 바뀌지 않았습니다.";
             toastTime = 3;
         }
-        else if (key == 'e' || key == '\r')
+        else if (repairTiming && (key == 'e' || key == '\r'))
         {
             repair.Press();
             if (repair.Complete())
@@ -1321,7 +1325,15 @@ void Game::Draw(Renderer& r)
     r.SetTime(time);
     r.SetTownBoundary(Town::Wall);
     bool lit[3] = {state.lamps[0], state.lamps[1], false};
-    if (state.inWorkshop)
+    if (RepairViewOpen())
+    {
+        const Vec3 lights[] = {{1, 3, 2}, {-3, 2, -1}, {}};
+        const bool enabled[] = {true, true, false};
+        r.BeginWorld({0, .45f, 0}, 2.75f, lights, enabled, nullptr, true);
+        r.BeginScene(scene, repairScene);
+        DrawRepairBench(r);
+    }
+    else if (state.inWorkshop)
     {
         bool workshopLit[3] = {true, true, true};
         Color colors[3] = {Color(1.6f, 0.85f, 0.32f),
@@ -1346,26 +1358,20 @@ void Game::Draw(Renderer& r)
             DrawRpg(r);
         }
     }
-    if (repairTarget >= 0)
-    {
-        Vec3 side = Normalize(Cross(facing, Vec3(0, 1, 0)));
-        Vec3 grip = state.player + side * .33f + facing * .23f + Vec3(0, .9f, 0);
-        r.SetSurface(Surface::Metal);
-        r.Cylinder(grip, grip + Vec3(0, .23f, 0), .025f, Color(.47f, .46f, .38f));
-        Vec3 head = grip + Vec3(0, .26f, 0);
-        r.Cylinder(head - side * .07f, head + side * .07f, .025f, Color(.58f, .54f, .40f));
-        for (int sign : {-1, 1})
-            r.Cylinder(head + side * (sign * .06f),
-                head + side * (sign * .06f) + Vec3(0, .07f, 0),
-                .025f,
-                Color(.58f, .54f, .40f));
-    }
     r.EndScene();
     r.EndWorld();
     r.BeginHud();
     r.BeginScene(scene, hudScene);
-    DrawHud(r);
-    DrawRpgHud(r);
+    if (RepairViewOpen())
+    {
+        DrawRepairHud(r);
+        DrawDialogueHud(r);
+    }
+    else
+    {
+        DrawHud(r);
+        DrawRpgHud(r);
+    }
     r.EndScene();
     r.EndHud();
     scene.EndFrame();
@@ -2223,20 +2229,7 @@ void Game::DrawHud(Renderer& r)
             saveNoticeError ? Color(.95f, .65f, .47f) : Color(.78f, .85f, .80f),
             315);
     }
-    if (!dialogue.empty())
-    {
-        r.Panel(245, 550, 1110, 280, Ink);
-        r.Panel(245, 550, 4, 280, Gold);
-        r.Text(274, 568, speaker, 24, Gold);
-        r.Text(274, 610, dialogue, 21, Paper, 1048);
-        std::wstring next = dialoguePage + 1 < dialoguePages.size() ? L"E / ENTER 다음"
-                            : acceptQuestAfterDialogue              ? L"E / ENTER 의뢰 받기"
-                                                                    : L"E / ENTER 닫기";
-        if (!dialoguePages.empty())
-            next = L"[" + std::to_wstring(dialoguePage + 1) + L"/" +
-                   std::to_wstring(dialoguePages.size()) + L"]  " + next;
-        r.Text(980, 795, next, 17, Teal, 345);
-    }
+    DrawDialogueHud(r);
     if (journal)
     {
         r.Panel(0, 0, 1600, 900, Color(0.02f, 0.04f, 0.05f, 0.7f));
@@ -2400,9 +2393,6 @@ void Game::DrawHud(Renderer& r)
         if (toastTime > 0)
             r.Text(425, 565, toast, 17, Gold, 750);
     }
-    if (repairTarget >= 0 && dialogue.empty())
-        DrawRepairHud(r);
-
     if (resetConfirmTime > 0)
     {
         r.Panel(340, 140, 920, 70, Ink);
@@ -2770,6 +2760,10 @@ void Game::StartRepair(int target)
         return;
 
     repairTarget = target;
+    repairTiming = false;
+    repairMarkerVisible = false;
+    repairYaw = -.55f;
+    repairPitch = .12f;
     repair.Start();
     ClearInput();
 }
@@ -2833,52 +2827,237 @@ void Game::FinishRepair()
     }
 }
 
+void Game::DrawDialogueHud(Renderer& r)
+{
+    if (!dialogue.empty())
+    {
+        r.Panel(245, 550, 1110, 280, Ink);
+        r.Panel(245, 550, 4, 280, Gold);
+        r.Text(274, 568, speaker, 24, Gold);
+        r.Text(274, 610, dialogue, 21, Paper, 1048);
+        std::wstring next = dialoguePage + 1 < dialoguePages.size() ? L"E / ENTER 다음"
+                            : acceptQuestAfterDialogue              ? L"E / ENTER 의뢰 받기"
+                                                                    : L"E / ENTER 닫기";
+        if (!dialoguePages.empty())
+            next = L"[" + std::to_wstring(dialoguePage + 1) + L"/" +
+                   std::to_wstring(dialoguePages.size()) + L"]  " + next;
+        r.Text(980, 795, next, 17, Teal, 345);
+    }
+}
+
+bool Game::RepairViewOpen() const
+{
+    return repairTarget >= 0;
+}
+
+namespace
+{
+    constexpr float RepairMarkerRadius = 23;
+    constexpr float RepairMarkerOffset = 59;
+    constexpr float FullTurn = 6.2831853f;
+    constexpr float RepairFaceHeight = .12f;
+    const Vec3 RepairPartCenter(0, .72f, 0);
+    const Vec3 RepairContactCover(0, RepairFaceHeight, .63f);
+}
+
+void Game::RepairMouseButton(bool down, Vec3 point)
+{
+    if (!down)
+    {
+        repairDragging = false;
+        return;
+    }
+    if (!RepairViewOpen() || !dialogue.empty() || repairTiming)
+    {
+        return;
+    }
+    if (repairMarkerVisible && Length(point - repairMarker) <= RepairMarkerRadius)
+    {
+        repair.Start();
+        repairTiming = true;
+        repairDragging = false;
+        return;
+    }
+    if (point.x >= 0 && point.x <= 1600 && point.y >= 140 && point.y <= 690)
+    {
+        repairPointer = point;
+        repairDragging = true;
+    }
+}
+
+void Game::RepairMouseMove(Vec3 point)
+{
+    if (!repairDragging)
+    {
+        return;
+    }
+
+    Vec3 delta = point - repairPointer;
+    repairYaw = std::fmod(repairYaw + delta.x * .012f, FullTurn);
+    repairPitch = Clamp(repairPitch - delta.y * .009f, -.95f, .95f);
+    repairPointer = point;
+}
+
+Vec3 Game::RotateRepairPart(Vec3 point) const
+{
+    float pitchCos = std::cos(repairPitch);
+    float pitchSin = std::sin(repairPitch);
+    float y = point.y * pitchCos + point.z * pitchSin;
+    float z = point.z * pitchCos - point.y * pitchSin;
+    float yawCos = std::cos(repairYaw);
+    float yawSin = std::sin(repairYaw);
+    return {point.x * yawCos + z * yawSin, y, z * yawCos - point.x * yawSin};
+}
+
+void Game::DrawRepairBench(Renderer& r)
+{
+    {
+        ActorScope bench(r, "workbench");
+        r.SetSurface(Surface::Wood);
+        for (int i = -3; i <= 3; ++i)
+        {
+            float shade = .035f * (i % 3);
+            r.Box({0, -.70f, i * .71f},
+                {8.3f, .24f, .702f},
+                Color(.38f + shade, .22f + shade, .12f + shade));
+        }
+        r.Box({0, -.91f, 2.31f}, {8.25f, .28f, .19f}, Color(.25f, .14f, .08f));
+        for (float x : {-3.6f, 3.6f})
+        {
+            r.Box({x, -1.52f, 2.04f}, {.24f, 1.48f, .25f}, Color(.24f, .13f, .07f));
+        }
+        r.SetSurface(Surface::Cloth);
+        r.Box({0, -.565f, 0}, {3.55f, .025f, 2.65f}, Color(.16f, .23f, .21f));
+        r.SetSurface(Surface::Metal);
+        r.Box({0, -.47f, 0}, {1.48f, .16f, 1.05f}, Color(.21f, .25f, .25f));
+        r.Box({0, -.15f, 0}, {.36f, .50f, .36f}, Color(.24f, .27f, .26f));
+    }
+    {
+        ActorScope tools(r, "hand-tools");
+        r.SetSurface(Surface::Metal);
+        const Color steel(.45f, .47f, .43f);
+        Vec3 head(-2.35f, -.51f, .45f);
+        r.Cylinder(head, {-1.6f, -.51f, 1.55f}, .047f, steel);
+        r.Torus(head, {0, 1, 0}, .13f, .036f, steel);
+        r.Cylinder({1.65f, -.52f, -.82f}, {2.65f, -.52f, -.68f}, .032f, steel);
+        r.SetSurface(Surface::Wood);
+        r.Cylinder({2.3f, -.52f, -.73f}, {2.76f, -.52f, -.67f}, .066f,
+            Color(.35f, .16f, .085f));
+    }
+    {
+        ActorScope part(r, "repair-part");
+        auto point = [this](Vec3 local)
+        {
+            return RepairPartCenter + RotateRepairPart(local);
+        };
+        const Color brass(.57f, .38f, .17f);
+        const Color iron(.20f, .25f, .24f);
+        const Color copper(.61f, .29f, .15f);
+        bool relay = repairTarget == 402;
+        bool lamp = repairTarget == 100 || repairTarget == 101;
+        float radius = relay ? .59f : .48f;
+        r.SetSurface(Surface::Metal);
+        r.Cylinder(point({0, 0, -.54f}), point({0, 0, .44f}), radius, iron);
+        r.Cylinder(point({0, 0, -.59f}), point({0, 0, -.47f}), radius + .06f, brass);
+        r.Cylinder(point({0, 0, .34f}), point({0, 0, .46f}), radius + .05f, brass);
+        if (relay)
+        {
+            r.Cylinder(point({-.94f, 0, -.21f}), point({.94f, 0, -.21f}), .21f, copper);
+            for (float side : {-1.0f, 1.0f})
+            {
+                r.Cylinder(point({side * .85f, 0, -.21f}),
+                    point({side * .99f, 0, -.21f}), .28f, brass);
+            }
+        }
+        else if (lamp)
+        {
+            const Vec3 axis = RotateRepairPart({0, 0, 1});
+            r.Torus(point({0, 0, -.31f}), axis, .58f, .042f, brass);
+            for (float side : {-1.0f, 1.0f})
+            {
+                r.Cylinder(point({side * .52f, 0, -.32f}),
+                    point({side * .44f, 0, .37f}), .048f, copper);
+            }
+        }
+        else
+        {
+            for (float side : {-1.0f, 1.0f})
+            {
+                r.Cylinder(point({side * .30f, -.34f, -.43f}),
+                    point({side * .30f, -.34f, .40f}), .12f, copper);
+            }
+        }
+        r.Cylinder(point({0, RepairFaceHeight, .44f}), point({0, RepairFaceHeight, .58f}),
+            .30f, iron);
+        r.Torus(point({0, RepairFaceHeight, .60f}), RotateRepairPart({0, 0, 1}),
+            .25f, .027f, brass);
+        for (int i = 0; i < 3; ++i)
+        {
+            float x = (i - 1) * .145f;
+            bool locked = i < repair.Contacts();
+            r.Cylinder(point({x, RepairFaceHeight, .58f}), point({x, RepairFaceHeight, .64f}),
+                .043f, locked ? Color(.42f, .9f, .74f) : brass, locked ? .25f : 0);
+        }
+    }
+    r.SetSurface(Surface::Plain);
+    Vec3 normal = RotateRepairPart({0, 0, 1});
+    repairMarkerVisible = !repairTiming && Dot(normal, Normalize({24, 28, 24})) > .40f;
+    if (repairMarkerVisible)
+    {
+        repairMarker = r.ProjectToHud(RepairPartCenter + RotateRepairPart(RepairContactCover));
+        repairMarker.x += RepairMarkerOffset;
+    }
+}
+
 void Game::DrawRepairHud(Renderer& r)
 {
-    r.Panel(0, 0, 1600, 900, Color(.02f, .04f, .05f, .65f));
-    r.Panel(335, 235, 930, 430, Ink);
-    r.Text(375,
-        265,
-        repairTarget == 201   ? L"작업대 · 공명 접점 조절"
-        : repairTarget == 402 ? L"급수 중계기 · 공명 접점 조절"
-                              : L"순찰등 · 공명 접점 조절",
-        30,
-        Gold,
-        850);
-    r.Text(375,
-        325,
-        L"바늘이 밝은 구간에 들어오면 E 또는 ENTER로 접점을 고정하세요.",
-        21,
-        Paper,
-        850);
-    r.Text(375,
-        370,
-        L"고정한 접점: " + std::to_wstring(repair.Contacts()) + L" / 3",
-        22,
-        Teal,
-        850);
+    r.Panel(0, 0, 1600, 115, Color(.046f, .063f, .068f, .95f));
+    const wchar_t* name = repairTarget == 201 ? L"공명 조절기"
+                         : repairTarget == 402 ? L"급수 중계기 밸브"
+                                               : L"순찰등 점등 장치";
+    r.Text(46, 29, name, 32, Gold, 650);
+    r.Text(1150, 36,
+        L"고정한 접점 " + std::to_wstring(repair.Contacts()) + L" / 3", 25, Paper, 285);
+    for (int i = 0; i < 3; ++i)
+    {
+        float x = 1460 + i * 34.0f;
+        r.HudDisc(x, 53, 10, Color(.31f, .36f, .35f));
+        r.HudDisc(x, 53, 7, i < repair.Contacts() ? Teal : Ink);
+    }
 
-    const float left = 400, width = 800;
-    r.Panel(left, 435, width, 40, Color(.12f, .18f, .20f));
-    r.Panel(left + (repair.Target() - repair.HalfWidth()) * width,
-        435,
-        repair.HalfWidth() * 2 * width,
-        40,
-        Color(.37f, .64f, .48f));
-    r.Panel(left + repair.Cursor() * width - 3, 422, 6, 66, Gold);
+    if (!repairTiming)
+    {
+        if (repairMarkerVisible)
+        {
+            float coverX = repairMarker.x - RepairMarkerOffset;
+            r.HudDisc(coverX, repairMarker.y, 33, Color(1, 1, 1, .33f));
+            r.Panel(coverX + 31, repairMarker.y - 1, 9, 2, Paper);
+            r.HudDisc(repairMarker.x, repairMarker.y, RepairMarkerRadius, Paper);
+            r.HudDisc(repairMarker.x, repairMarker.y, RepairMarkerRadius - 2, Ink);
+            r.HudDisc(repairMarker.x, repairMarker.y, 5, Gold);
+        }
+        r.Panel(290, 724, 1020, 94, Ink);
+        r.Text(326, 751,
+            L"왼쪽 버튼으로 드래그해 부품 회전 · 수리 지점의 원 클릭 · ESC 취소", 23, Paper, 953);
+        return;
+    }
 
-    std::wstring feedback = repair.Complete() ? L"접점 조정 완료 · E / ENTER로 저장 다시 시도"
-                            : repair.Missed()
-                                ? L"구간을 벗어났습니다. 같은 접점을 다시 조정해 보세요."
-                                : L"실패해도 고정한 접점과 재료는 잃지 않습니다.";
-    r.Text(375, 520, feedback, 21, Paper, 850);
-    r.Text(375,
-        595,
-        L"E / ENTER 접점 고정 · ESC 취소\n세 접점을 모두 맞추고 저장한 뒤에만 수리가 완료됩니다.",
-        19,
-        Teal,
-        850);
+    r.Panel(290, 657, 1020, 185, Ink);
+    r.Text(328, 679,
+        repair.Complete() ? L"접점 조정 완료 · E / ENTER로 저장 다시 시도"
+                          : L"바늘이 밝은 구간에 들어오면 E 또는 ENTER로 접점을 고정하세요.",
+        22, Paper, 940);
+    const float left = 328, width = 944;
+    r.Panel(left, 733, width, 29, Color(.12f, .18f, .20f));
+    r.Panel(left + (repair.Target() - repair.HalfWidth()) * width, 733,
+        repair.HalfWidth() * 2 * width, 29, Teal);
+    r.Panel(left + repair.Cursor() * width - 3, 725, 6, 45, Gold);
+
+    const wchar_t* feedback = repair.Missed() ? L"밝은 구간을 벗어났습니다. 다시 맞춰 보세요."
+                                              : L"ESC 취소";
+    r.Text(328, 786, feedback, 19, repair.Missed() ? Gold : Paper, 940);
 }
+
 
 void Game::PrepareAssets(Renderer& r, const std::function<void()>& refresh)
 {
@@ -3153,6 +3332,7 @@ void Game::InitializeScene()
     outdoorScene = scene.Place(scene.Root().Id(), "outdoor", {}, false).Id();
     indoorScene = scene.Place(scene.Root().Id(), "workshop", {}, false).Id();
     hudScene = scene.Place(scene.Root().Id(), "hud", {}, false).Id();
+    repairScene = scene.Place(scene.Root().Id(), "repair-bench", {}, false).Id();
     scene.Place(indoorScene, "residence", {}, false);
     for (size_t i = 0; i < houses.size(); ++i)
         houseActors.push_back(scene

@@ -25,10 +25,22 @@ namespace
     Clock::time_point previous;
     double accumulator = 0;
 
+    void SyncRepairCursor()
+    {
+        static bool repairWasOpen = false;
+        bool repairIsOpen = game && game->RepairViewOpen();
+        if (repairWasOpen != repairIsOpen)
+        {
+            glutSetCursor(repairIsOpen ? GLUT_CURSOR_LEFT_ARROW : GLUT_CURSOR_INHERIT);
+            repairWasOpen = repairIsOpen;
+        }
+    }
+
     void RenderScene()
     {
         if (!renderer || !game)
             return;
+        SyncRepairCursor();
         game->Draw(*renderer);
         glutSwapBuffers();
     }
@@ -92,6 +104,23 @@ namespace
     {
         if (game)
             game->Zoom(direction);
+    }
+
+    void Mouse(int button, int state, int x, int y)
+    {
+        if (game && renderer && button == GLUT_LEFT_BUTTON)
+        {
+            game->RepairMouseButton(state == GLUT_DOWN,
+                renderer->HudPoint(static_cast<float>(x), static_cast<float>(y)));
+        }
+    }
+
+    void Drag(int x, int y)
+    {
+        if (game && renderer)
+        {
+            game->RepairMouseMove(renderer->HudPoint(static_cast<float>(x), static_cast<float>(y)));
+        }
     }
 
     void Entry(int state)
@@ -180,6 +209,8 @@ int main(int argc, char** argv)
     glutSpecialFunc(Special);
     glutSpecialUpFunc(SpecialUp);
     glutMouseWheelFunc(Wheel);
+    glutMouseFunc(Mouse);
+    glutMotionFunc(Drag);
     glutEntryFunc(Entry);
     glutCloseFunc(Close);
     previous = Clock::now();

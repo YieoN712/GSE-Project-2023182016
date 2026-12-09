@@ -6,6 +6,7 @@
 |---|---|
 | [프로젝트 기획서](Gray_Dawn_Ernheim_Project_Plan.md) | 게임 목표·설정·스토리·제작 범위와 변경 이력 |
 | [튜토리얼 안내](Tutorial_Prototype.md) | 정비소 도입·조작·수리·의뢰와 버전별 기록 |
+| [작업대 수리 미니게임](Repair_Minigame.md) | 3D 부품 회전·수리 지점·접점 고정·저장 |
 | [첫 성장 레벨](First_Level_Prototype.md) | 일상 정비→침식 발견의 이야기·동물 반응·성장·저장과 확인 항목 |
 | [마을 배치](Town_Layout_Update.md) | 도로·건물·출입구·밀도와 이동 중 준비 비용 |
 | [시각 제작 기준](Steampunk_Art_Direction.md) | 19세기 스팀펑크 외형과 구역별 표현 |

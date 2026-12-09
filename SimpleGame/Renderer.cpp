@@ -230,9 +230,9 @@ void Renderer::BeginWorld(const Vec3& target,
     float aspect = float(width) / float(height);
     Mat4 projection =
         Mat4::Ortho(-halfHeight * aspect, halfHeight * aspect, -halfHeight, halfHeight, 0.1f, 130);
-    Mat4 vp = projection * Mat4::LookAt(target + Vec3(24, 28, 24), target);
+    viewProjection = projection * Mat4::LookAt(target + Vec3(24, 28, 24), target);
     glUseProgram(worldProgram);
-    glUniformMatrix4fv(viewLocation, 1, GL_FALSE, vp.m);
+    glUniformMatrix4fv(viewLocation, 1, GL_FALSE, viewProjection.m);
     float span = (std::max)(32.0f, halfHeight * aspect * 1.35f);
     lightViewProjection = Mat4::Ortho(-span, span, -span, span, 0.1f, 140) *
                           Mat4::LookAt(target + Vec3(-30, 50, -22), target);
@@ -554,14 +554,44 @@ void Renderer::EndWorld()
             .count();
 }
 
+namespace
+{
+    struct HudViewport
+    {
+        int x, y, width, height;
+    };
+
+    HudViewport FitHud(int width, int height)
+    {
+        float scale = (std::min)(width / 1600.0f, height / 900.0f);
+        int w = (std::max)(1, static_cast<int>(1600 * scale));
+        int h = (std::max)(1, static_cast<int>(900 * scale));
+        return {(width - w) / 2, (height - h) / 2, w, h};
+    }
+}
+
+Vec3 Renderer::HudPoint(float x, float y) const
+{
+    HudViewport viewport = FitHud(width, height);
+    int top = height - viewport.y - viewport.height;
+    return {(x - viewport.x) * 1600 / viewport.width, (y - top) * 900 / viewport.height, 0};
+}
+
+Vec3 Renderer::ProjectToHud(const Vec3& point) const
+{
+    const float* m = viewProjection.m;
+    float x = m[0] * point.x + m[4] * point.y + m[8] * point.z + m[12];
+    float y = m[1] * point.x + m[5] * point.y + m[9] * point.z + m[13];
+    return HudPoint((x + 1) * width * .5f, (1 - y) * height * .5f);
+}
+
 void Renderer::BeginHud()
 {
     hudPass = true;
     uiVertices.clear();
     uiCommands.clear();
-    float scale = (std::min)(width / 1600.0f, height / 900.0f);
-    int w = static_cast<int>(1600 * scale), h = static_cast<int>(900 * scale);
-    glViewport((width - w) / 2, (height - h) / 2, w, h);
+    HudViewport viewport = FitHud(width, height);
+    glViewport(viewport.x, viewport.y, viewport.width, viewport.height);
     glDisable(GL_DEPTH_TEST);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -593,19 +623,54 @@ void Renderer::UiQuad(float x, float y, float w, float h, GLuint texture, Color 
         {x, y, 0, 0},
         {x + w, y + h, 1, 1},
         {x + w, y, 1, 0}};
+    AppendUi(v, 6, texture, color);
+}
+
+void Renderer::HudDisc(float x, float y, float radius, Color color)
+{
+    ActorScope object(*this, "", Vec3(x, y, 0));
+    if (scene && !actorStack.empty())
+    {
+        ActorId id = actorStack.back().id;
+        if (!scene->IsVisible(id))
+        {
+            return;
+        }
+        auto delta = scene->GeometryTransform(id);
+        Vec3 center = delta.Point({x, y, 0});
+        x = center.x;
+        y = center.y;
+        radius *= delta.scale;
+    }
+
+    constexpr int Sides = 32;
+    UiVertex mesh[Sides * 3];
+    for (int i = 0; i < Sides; ++i)
+    {
+        float a = 2 * Pi * i / Sides;
+        float b = 2 * Pi * (i + 1) / Sides;
+        mesh[i * 3] = {x, y, 0, 0};
+        mesh[i * 3 + 1] = {x + radius * std::cos(a), y + radius * std::sin(a), 0, 0};
+        mesh[i * 3 + 2] = {x + radius * std::cos(b), y + radius * std::sin(b), 0, 0};
+    }
+    AppendUi(mesh, Sides * 3, 0, color);
+}
+
+void Renderer::AppendUi(const UiVertex* mesh, size_t count, GLuint texture, Color color)
+{
     size_t first = uiVertices.size();
-    uiVertices.insert(uiVertices.end(), std::begin(v), std::end(v));
+    uiVertices.insert(uiVertices.end(), mesh, mesh + count);
     if (!uiCommands.empty())
     {
         auto& last = uiCommands.back();
         if (last.texture == texture && last.color.r == color.r && last.color.g == color.g &&
             last.color.b == color.b && last.color.a == color.a)
         {
-            last.count += 6;
+            last.count += count;
             return;
         }
     }
-    uiCommands.push_back({texture, color, first, 6});
+    uiCommands.push_back({texture, color, first, count});
 }
 
 void Renderer::Panel(float x, float y, float w, float h, Color color)

@@ -79,6 +79,9 @@ public:
     void SpecialKey(int key);
     void SpecialKeyUp(int key);
     void ClearInput();
+    bool RepairViewOpen() const;
+    void RepairMouseButton(bool down, Vec3 point);
+    void RepairMouseMove(Vec3 point);
     void Zoom(int direction);
     void SaveManually();
 
@@ -93,7 +96,7 @@ private:
     void UpdateEnemy(int id, float dt);
     SceneGraph scene;
     ActorId outdoorScene = 0, indoorScene = 0, hudScene = 0;
-    ActorId entityScene = 0;
+    ActorId entityScene = 0, repairScene = 0;
     std::array<ActorId, 8> enemyActors = {};
     bool plannedPath = false;
     bool CanStand(const Vec3& p, bool workshop, bool traffic = true) const;
@@ -161,7 +164,10 @@ private:
     bool ShopOpen(int shop) const;
     void StartRepair(int target);
     void FinishRepair();
+    void DrawRepairBench(Renderer& renderer);
     void DrawRepairHud(Renderer& renderer);
+    void DrawDialogueHud(Renderer& renderer);
+    Vec3 RotateRepairPart(Vec3 point) const;
 
     void ResetCombat();
     void UpdateCombat(float dt);
@@ -210,6 +216,9 @@ private:
     float animationMotion = 0;
     RepairMinigame repair;
     int repairTarget = -1;
+    bool repairTiming = false, repairDragging = false, repairMarkerVisible = false;
+    float repairYaw = 0, repairPitch = 0;
+    Vec3 repairMarker, repairPointer;
 
     bool diagnostics = false;
     float resetConfirmTime = 0;

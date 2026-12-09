@@ -146,6 +146,9 @@ public:
 
     void EndWorld();
     void BeginHud();
+    Vec3 HudPoint(float x, float y) const;
+    Vec3 ProjectToHud(const Vec3& point) const;
+    void HudDisc(float x, float y, float radius, Color color);
     void Panel(float x, float y, float width, float height, Color color);
     void Text(float x,
         float y,
@@ -182,6 +185,7 @@ private:
 
     void Triangle(Vec3 a, Vec3 b, Vec3 c, Color color, float glow = 0);
     void Quad(Vec3 a, Vec3 b, Vec3 c, Vec3 d, Color color, float glow = 0);
+    void AppendUi(const UiVertex* mesh, size_t count, GLuint texture, Color color);
     void UiQuad(float x, float y, float w, float h, GLuint texture, Color color);
     GLuint Program(const char* vertexFile, const char* fragmentFile);
     TextTexture Rasterize(const std::wstring& text, int fontSize, int wrapWidth);
@@ -205,7 +209,7 @@ private:
     size_t vertexCount = 0;
     mutable std::chrono::steady_clock::time_point diagnosticsTime;
     mutable std::wstring diagnosticsText;
-    Mat4 lightViewProjection;
+    Mat4 viewProjection, lightViewProjection;
     GLuint shadowProgram = 0, postProgram = 0, blurProgram = 0, fullscreenVao = 0;
     GLuint shadowFbo = 0, shadowDepth = 0;
     GLuint sceneFbo = 0, sceneColor = 0, sceneDepth = 0;

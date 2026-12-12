@@ -74,9 +74,12 @@ class Creature:
         faces.append(tuple(range(len(points) - sides, len(points))))
         self.mesh(name, points, faces, mat, joint)
 
-    def mass(self, name, a, b, w, d, mat, joint=0):
-        self.taper(name, a, b, [(0, w * .42, d * .46), (.23, w, d),
-                              (.72, w * .91, d * .90), (1, w * .34, d * .38)], mat, joint)
+    def mass(self, name, a, b, w, d, mat, joint=0, *, sides=10, round_profile=False):
+        rings = [(0, w * .42, d * .46), (.23, w, d)]
+        if round_profile:
+            rings.append((.47, w * 1.025, d * 1.02))
+        rings.extend([(.72, w * .91, d * .90), (1, w * .34, d * .38)])
+        self.taper(name, a, b, rings, mat, joint, sides)
 
     def shard(self, a, b, width, joint=0):
         self.taper("Fractured mineral", a, b, [(0, width * .72, width * .6),
@@ -92,20 +95,21 @@ class Creature:
         deer, fox = species == "deer", species == "fox"
         h, length, w = (1.04, .58, .205) if deer else (.57, .40, .125) if fox else (.83, .57, .235)
         base = "slate" if eroded else species
-        self.mass("Rib cage and flank", (0, length, h), (0, -length, h + .04), w, h * .29, base)
+        self.mass("Rib cage and flank", (0, length, h), (0, -length, h + .04),
+                  w, h * .29, base, round_profile=True)
         self.mass("Chest", (0, -.46 * length, h * .76), (0, -.97 * length, h * 1.19),
-                  w * .99, w * .88, "slate" if eroded else "cream" if fox else base)
+                  w * .99, w * .88, "slate" if eroded else "cream" if fox else base, round_profile=True)
         hz = h + (.49 if deer else .23)
         snout = -length - (.47 if deer else .46)
         neck = self.joint("neck", (0, -length * .77, h))
         self.mass("Neck", (0, -length * .68, h * .90), (0, snout + .26, hz),
                   w * .76, w * .73, base, neck)
         self.mass("Head", (0, snout + .37, hz + .065), (0, snout + .10, hz - .04),
-                  w * .79, w * .65, base, neck)
+                  w * .79, w * .65, base, neck, round_profile=True)
         self.mass("Tapered muzzle", (0, snout + .29, hz - .005), (0, snout, hz - .085),
                   w * .52, w * .45, "slate" if eroded else "cream" if fox else base, neck)
         self.mass("Nose", (0, snout + .044, hz - .08), (0, snout - .01, hz - .08),
-                  w * .28, .035, "dark", neck)
+                  w * .28, .035, "dark", neck, sides=8)
         for s in (-1, 1):
             ear_y = snout + .33
             ear = (s * w * .54, ear_y, hz + .10)
@@ -113,13 +117,13 @@ class Creature:
             self.taper("Ear", ear, tip, [(0, w * .40, .04), (.29, w * .43, .049),
                        (1, .005, .006)], base, neck, 6)
             self.mass("Eye", (s * w * .65, snout + .17, hz), (s * w * .84, snout + .21, hz + .025),
-                      .020, .016, "iris" if eroded else "dark", neck)
+                      .020, .016, "iris" if eroded else "dark", neck, sides=8)
             if deer:
                 root = (s * .085, snout + .29, hz + .13)
                 fork = (s * .21, snout + .36, hz + .37)
                 for a, b in [(root, fork), (fork, (s * .28, snout + .47, hz + .57)),
                              (fork, (s * .31, snout + .17, hz + .43))]:
-                    self.mass("Antler tine", a, b, .027, .024, "ore" if eroded else "bone", neck)
+                    self.mass("Antler tine", a, b, .027, .024, "ore" if eroded else "bone", neck, sides=8)
             if eroded and s == 1:
                 self.shard((.05, snout + .29, hz), (.25, snout + .18, hz + .22), .13, neck)
 
@@ -145,12 +149,13 @@ class Creature:
                 self.taper("Mineral replacement" if replacement else "Lower leg",
                            b + Vector((0, 0, .057)), c - Vector((0, 0, .031)),
                            [(0, w * .33, w * .32), (.25, w * .31, w * .30),
-                            (1, w * .21, w * .23)], "ore" if replacement else base, lower)
+                            (1, w * .21, w * .23)], "ore" if replacement else base,
+                           lower, sides=8 if replacement else 10)
                 self.taper("Cloven hoof" if deer else "Paw", (x, c.y + .046, .056),
                            (x, c.y - (.073 if deer else .112), .045),
                            [(0, w * .19, .032), (.38, w * .38, .052),
                             (.80, w * .32, .043), (1, w * .19, .027)],
-                           "ore" if replacement else "dark", foot)
+                           "ore" if replacement else "dark", foot, sides=8 if replacement else 10)
                 if replacement:
                     self.shard(b, b + Vector((.16, .13, .24)), w * .53, lower)
         if eroded:
@@ -163,7 +168,8 @@ class Creature:
         return self
 
     def human(self):
-        self.mass("Collapsed work coat", (0, .03, .85), (.03, -.02, 1.42), .23, .13, "coat")
+        self.mass("Collapsed work coat", (0, .03, .85), (.03, -.02, 1.42),
+                  .23, .13, "coat", round_profile=True)
         neck = self.joint("neck", (.03, -.02, 1.4))
         self.mass("Obscured head", (.03, -.04, 1.41), (.10, -.10, 1.75), .13, .105, "slate", neck)
         self.shard((.055, -.14, 1.48), (.155, -.16, 1.83), .105, neck)

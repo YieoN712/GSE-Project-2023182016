@@ -7,6 +7,8 @@ public:
     void Start();
     void Update(float dt);
     bool Press();
+    bool Press(float position);
+    void LockContact();
     float Cursor() const;
     float Target() const;
     float HalfWidth() const;

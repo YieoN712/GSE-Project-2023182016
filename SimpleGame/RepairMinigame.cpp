@@ -20,18 +20,29 @@ void RepairMinigame::Update(float dt)
 
 bool RepairMinigame::Press()
 {
+    return Press(Cursor());
+}
+
+bool RepairMinigame::Press(float position)
+{
     if (Complete())
         return false;
 
-    if (std::abs(Cursor() - Target()) > HalfWidth())
+    if (std::abs(position - Target()) > HalfWidth())
     {
         missTime = .5f;
         return false;
     }
 
-    ++contacts;
-    missTime = 0;
+    LockContact();
     return true;
+}
+
+void RepairMinigame::LockContact()
+{
+    if (!Complete())
+        ++contacts;
+    missTime = 0;
 }
 
 float RepairMinigame::Cursor() const

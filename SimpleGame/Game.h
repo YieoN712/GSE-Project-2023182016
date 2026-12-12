@@ -165,6 +165,7 @@ private:
     void StartRepair(int target);
     void FinishRepair();
     void DrawRepairBench(Renderer& renderer);
+    void DrawFieldRepair(Renderer& renderer);
     void DrawRepairHud(Renderer& renderer);
     void DrawDialogueHud(Renderer& renderer);
     Vec3 RotateRepairPart(Vec3 point) const;
@@ -217,6 +218,7 @@ private:
     RepairMinigame repair;
     int repairTarget = -1;
     bool repairTiming = false, repairDragging = false, repairMarkerVisible = false;
+    float repairValve = 0;
     float repairYaw = 0, repairPitch = 0;
     Vec3 repairMarker, repairPointer;
 

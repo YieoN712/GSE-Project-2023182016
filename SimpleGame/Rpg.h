@@ -19,6 +19,7 @@ struct RpgState
     uint32_t seed = 2023182016u;
     std::set<int> defeated, collected;
     std::map<int, Vec3> drops;
+    std::map<int, float> respawn;
 };
 
 namespace Rpg
@@ -30,6 +31,8 @@ namespace Rpg
         Eroded,
         Predatory
     };
+    constexpr int Population = 48;
+    float RespawnDelay(int id);
     constexpr float ClientDelay = 30.0f;
     Temperament AnimalTemperament(int id);
     Vec3 LegacyEnemySpawn(int id);

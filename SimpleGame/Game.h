@@ -30,9 +30,11 @@ struct Villager
     CharacterRole role = CharacterRole::Resident;
     Vec3 goal, direction = Vec3(0, 0, 1);
     float stride = 0, pause = 0, animationMotion = 0;
+    float blockedSeconds = 0;
     std::vector<Vec3> routine, path;
     size_t routineStop = 0, pathStop = 0;
     int activity = 0;
+    int alignment = 4;
     bool takesShortcuts = false;
     NpcBehavior::Plan behavior;
     bool behaviorReady = false, inside = false;
@@ -86,6 +88,9 @@ public:
     void SaveManually();
 
 private:
+    static constexpr float NpcSpeedScale = 1.2f;
+    // One left-right cycle covers about 1.3 world units.
+    static constexpr float NpcWalkRadiansPerUnit = 4.8f;
     void PublishMonitorSnapshot(float dt);
     float monitorCountdown = 0;
     std::future<void> monitorWrite;
@@ -97,8 +102,9 @@ private:
     SceneGraph scene;
     ActorId outdoorScene = 0, indoorScene = 0, hudScene = 0;
     ActorId entityScene = 0, repairScene = 0;
-    std::array<ActorId, 8> enemyActors = {};
+    std::array<ActorId, Rpg::Population> enemyActors = {};
     bool plannedPath = false;
+    void StartStreetWalk(Villager& resident, size_t index);
     bool CanStand(const Vec3& p, bool workshop, bool traffic = true) const;
     int NearestInteraction() const;
     Vec3 InteractionPosition(int id) const;
@@ -141,7 +147,8 @@ private:
         ActorId actor = 0;
     };
 
-    std::array<VehicleRuntime, 3> vehicles;
+    static constexpr size_t BoulevardCars = 6;
+    std::array<VehicleRuntime, BoulevardCars * 2 + 3> vehicles;
 
     struct NavigationNode
     {
@@ -177,7 +184,7 @@ private:
     bool InteractRpg(int id);
     void DrawRpg(Renderer& renderer);
     void DrawRpgHud(Renderer& renderer);
-    std::array<EnemyRuntime, 8> enemies;
+    std::array<EnemyRuntime, Rpg::Population> enemies;
     float attackCooldown = 0, attackFlash = 0, hurtCooldown = 0;
 
     TutorialState state;
@@ -206,7 +213,8 @@ private:
     bool keys[256] = {};
 
     bool journal = false, paused = false;
-    float time = 0, walkCycle = 0, zoom = 11.5f, toastTime = 0;
+    float time = 0, walkCycle = 0, toastTime = 0;
+    float zoom = 10.0f, targetZoom = 10.0f;
     float saveNoticeTime = 0;
     bool saveNoticeError = false;
     std::wstring saveNotice;

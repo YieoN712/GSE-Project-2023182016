@@ -16,7 +16,7 @@ namespace
 void Game::ResetCombat()
 {
     attackCooldown = attackFlash = hurtCooldown = 0;
-    for (int id = 0; id < 8; ++id)
+    for (int id = 0; id < Rpg::Population; ++id)
     {
         enemies[id] = EnemyRuntime{};
         enemies[id].position = Rpg::EnemySpawn(id);
@@ -31,10 +31,10 @@ void Game::Attack()
     attackCooldown = .48f;
     attackFlash = .24f;
     const auto stats = Rpg::Stats(state.rpg.experience);
-    for (int id = 0; id < 8; ++id)
+    for (int id = 0; id < Rpg::Population; ++id)
     {
         auto& enemy = enemies[id];
-        if (state.rpg.defeated.count(id) || !scene.IsEnabled(enemyActors[id]))
+        if (state.rpg.respawn.count(id) || !scene.IsEnabled(enemyActors[id]))
             continue;
         Vec3 delta = enemy.position - state.player;
         float distance = Length(delta);
@@ -43,17 +43,21 @@ void Game::Attack()
         if (enemy.health <= stats.attack)
         {
             TutorialState next = state;
-            next.rpg.defeated.insert(id);
-            next.rpg.drops[id] = enemy.position;
-            Rpg::AddExperience(next.rpg, Rpg::EnemyExperience(id));
-            if (Rpg::AnimalTemperament(id) != Rpg::Temperament::Eroded)
-                next.rpg.collected.insert(id);
+            const bool first = next.rpg.defeated.insert(id).second;
+            next.rpg.respawn[id] = Rpg::RespawnDelay(id);
+            if (first)
+            {
+                next.rpg.drops[id] = enemy.position;
+                Rpg::AddExperience(next.rpg, Rpg::EnemyExperience(id));
+                if (Rpg::AnimalTemperament(id) != Rpg::Temperament::Eroded)
+                    next.rpg.collected.insert(id);
+            }
             // Death, experience and persistent loot availability are one transaction.
             if (!Commit(next))
                 return;
             enemy.health = 0;
             enemy.windup = 0;
-            toast = Rpg::AnimalTemperament(id) == Rpg::Temperament::Eroded
+            toast = first && Rpg::AnimalTemperament(id) == Rpg::Temperament::Eroded
                         ? L"침식된 동물 제압 · 경험치 +" + std::to_wstring(Rpg::EnemyExperience(id))
                         : L"동물이 쓰러졌다.";
             toastTime = 3;
@@ -179,7 +183,7 @@ bool Game::InteractRpg(int id)
         {
             bool living = false;
             for (int animal = 4; animal < 8; ++animal)
-                living = living || !state.rpg.defeated.count(animal);
+                living = living || !state.rpg.respawn.count(animal);
             Say(L"숲 안쪽의 동물들",
                 living
                     ? L"결정이 살과 뒤엉킨 채 몸을 뒤틀고 있다. 길에서 보던 평범한 동물들과는 다르다. 침식이 무리 전체에 깊게 번졌다.\n\n위치와 모습을 수첩에 남겼다. 가까이 가지 않고 돌아가 이 일을 알릴 수 있다."
@@ -187,7 +191,7 @@ bool Game::InteractRpg(int id)
         }
         return true;
     }
-    if (id >= 500 && id < 508)
+    if (id >= 500 && id < 500 + Rpg::Population)
     {
         int enemy = id - 500;
         if (!next.rpg.defeated.count(enemy) || next.rpg.collected.count(enemy))
@@ -251,7 +255,7 @@ void Game::DrawRpg(Renderer& r)
             done ? teal : Color(.8f, .45f, .15f),
             .7f);
     }
-    for (int id = 0; id < 8; ++id)
+    for (int id = 0; id < Rpg::Population; ++id)
     {
         const auto& enemy = enemies[id];
         Vec3 p = enemy.position;
@@ -266,19 +270,19 @@ void Game::DrawRpg(Renderer& r)
                 r.Box(p + Vec3(0, .25f, 0), Vec3(.4f, .4f, .4f), brass, .6f);
                 r.Ring(p + Vec3(0, .04f, 0), .6f, .04f, teal, .4f);
             }
-            continue;
+            p = enemy.position;
         }
-        if (!r.Visible(p, 2))
+        if (state.rpg.respawn.count(id) || !r.Visible(p, 2))
             continue;
         if (enemy.windup > 0)
             r.Ring(p + Vec3(0, .06f, 0), 1.9f, .09f, Color(1, .15f, .08f), .6f);
         bool eroded = Rpg::AnimalTemperament(id) == Rpg::Temperament::Eroded;
         bool deer = id % 2 != 0;
-        const auto species = eroded
-                                 ? (deer ? Fauna::Species::ErodedDeer : Fauna::Species::ErodedWolf)
-                             : deer    ? Fauna::Species::Deer
-                             : id == 2 ? Fauna::Species::Wolf
-                                       : Fauna::Species::Fox;
+        const auto species =
+            eroded ? (deer ? Fauna::Species::ErodedDeer : Fauna::Species::ErodedWolf)
+            : deer ? Fauna::Species::Deer
+            : Rpg::AnimalTemperament(id) == Rpg::Temperament::Predatory ? Fauna::Species::Wolf
+                                                                        : Fauna::Species::Fox;
         const float facing = std::atan2(enemy.direction.x, enemy.direction.z);
         if (!Fauna::Draw(r,
                 species,
@@ -437,7 +441,20 @@ void Game::UpdateEnemy(int id, float dt)
         repairTarget >= 0)
         return;
     auto& animal = enemies[id];
-    if (state.rpg.defeated.count(id))
+    auto timer = state.rpg.respawn.find(id);
+    if (timer != state.rpg.respawn.end())
+    {
+        timer->second = (std::max)(0.0f, timer->second - dt);
+        Vec3 spawn = Rpg::EnemySpawn(id);
+        if (timer->second > 0 || Distance(state.player, spawn) < 18 || !CanStand(spawn, false))
+            return;
+
+        animal = EnemyRuntime{};
+        animal.position = spawn;
+        animal.health = Rpg::EnemyHealth(id);
+        state.rpg.respawn.erase(timer);
+    }
+    if (Distance(state.player, animal.position) > 52)
         return;
     auto temperament = Rpg::AnimalTemperament(id);
     bool eroded = temperament == Rpg::Temperament::Eroded;

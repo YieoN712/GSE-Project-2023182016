@@ -218,7 +218,7 @@ Game::Game()
             true);
     }
     add(Vec3(-24, 0, -8), Color(.29f, .35f, .43f), L"은행원", L"", false);
-    for (int i = 0; i < 36; ++i)
+    for (int i = 0; i < 72; ++i)
     {
         const auto& h = houses[houses.size() - 1 - size_t(i) % (houses.size() - 9)];
         add(Town::Approach(h), Color(.39f, .34f + (i % 3) * .05f, .29f), L"거리 주민", L"", true);
@@ -228,7 +228,35 @@ Game::Game()
         auto& v = villagers[i];
         v.interactive = i == 0 || i == 1 || i == 2 || i == 3 || i == 4 || i == 23;
         v.walks = !v.interactive;
-        v.takesShortcuts = i == 2 || (!v.interactive && i % 3 == 0);
+        // Rows are good / neutral / evil, columns lawful / neutral / chaotic.
+        static const int roleAlignments[] = {1, 3, 5, 2, 0};
+        v.alignment = i < 5 ? roleAlignments[i] : i == 23 ? 3 : int(i % 9);
+        if (i >= 60 && i < 78)
+        {
+            static const wchar_t* names[] = {L"구호소 배달원",
+                L"마을 봉사자",
+                L"떠돌이 치료사",
+                L"시청 서기",
+                L"거리 화가",
+                L"여행 악사",
+                L"징수 대리인",
+                L"골목 중개인",
+                L"불한당"};
+            static const wchar_t* greetings[] = {
+                L"길을 잃으셨나요? 광장 분수에서 큰길을 따라가면 성문이 나옵니다.",
+                L"숲길에 나가실 땐 시장에서 약초를 챙겨 가세요.",
+                L"늑대가 보이면 길을 벗어나 돌아가요. 제가 먼저 살펴볼게요.",
+                L"시청 서류를 배달 중입니다. 차례대로 돌고 있어요.",
+                L"분수에 비치는 지붕 색이 매일 달라요.",
+                L"오늘은 저 골목에서 연주해 볼까 해요. 어제와 같은 길은 지루하잖아요.",
+                L"장부에 찍힌 기한은 하루도 봐줄 수 없소.",
+                L"좋은 자리는 먼저 값을 치르는 사람 몫이지.",
+                L"비켜. 오늘은 누구 장사를 망쳐 볼까?"};
+            v.interactive = true;
+            v.name = names[v.alignment];
+            v.greeting = greetings[v.alignment];
+        }
+        v.takesShortcuts = v.interactive ? v.alignment % 3 == 2 : i % 3 == 0;
         v.role = i == 0    ? CharacterRole::Ria
                  : i == 1  ? CharacterRole::Keeper
                  : i == 3  ? CharacterRole::Herbalist
@@ -259,7 +287,7 @@ Game::Game()
     {
         std::wstring directory = std::wstring(folder) + L"\\GrayDawn";
         if (CreateDirectoryW(directory.c_str(), nullptr) || GetLastError() == ERROR_ALREADY_EXISTS)
-            savePath = directory + L"\\tutorial_v13.sav";
+            savePath = directory + L"\\tutorial_v14.sav";
     }
     for (size_t i = 0; i < villagers.size(); ++i)
         if (villagers[i].walks)
@@ -385,6 +413,7 @@ void Game::Update(float dt)
 void Game::UpdateSimulation(float dt)
 {
     plannedPath = false;
+    zoom += (targetZoom - zoom) * (1 - std::exp(-14.0f * dt));
     resetConfirmTime = (std::max)(0.0f, resetConfirmTime - dt);
     toastTime = (std::max)(0.0f, toastTime - dt);
     saveNoticeTime = (std::max)(0.0f, saveNoticeTime - dt);
@@ -429,7 +458,7 @@ void Game::UpdateSimulation(float dt)
 
     if (state.inWorkshop && state.tutorialStage == 3)
     {
-        clientArrivalTime += dt;
+        clientArrivalTime += dt * (clientArrivalTime < 1 ? 1.0f : NpcSpeedScale);
         if (clientArrivalTime >= 5.0f)
         {
             TutorialState next = state;
@@ -579,7 +608,7 @@ void Game::SpecialKeyUp(int key)
 void Game::Zoom(int direction)
 {
     if (!paused && !journal && dialogue.empty() && shop < 0 && repairTarget < 0)
-        zoom = Clamp(zoom - direction, 8.5f, 17.0f);
+        targetZoom = Clamp(targetZoom * std::pow(.90f, float(direction)), 4.5f, 17.0f);
 }
 
 Vec3 Game::ClientPosition() const
@@ -621,7 +650,7 @@ Vec3 Game::InteractionPosition(int id) const
         return Rpg::Record(id - 400);
     if (id == 402)
         return Rpg::Relay();
-    if (id >= 500 && id < 508)
+    if (id >= 500 && id < 500 + Rpg::Population)
     {
         auto drop = state.rpg.drops.find(id - 500);
         return drop != state.rpg.drops.end() ? drop->second : Rpg::EnemySpawn(id - 500);
@@ -679,7 +708,7 @@ std::wstring Game::InteractionName(int id) const
         return L"깊은 숲의 침식 흔적 · 관찰";
     if (id == 402)
         return state.rpg.relayFixed ? L"물을 보내는 급수 중계기" : L"숲길 급수 중계기 · 수리";
-    if (id >= 500 && id < 508)
+    if (id >= 500 && id < 500 + Rpg::Population)
         return L"전리품 · 획득";
     if (id == 300)
         return ShopOpen(0) ? L"식료품 노점 · 구매" : L"식료품 노점 · 영업 안내";
@@ -973,7 +1002,9 @@ void Game::Interact()
     else if (id >= 0 && id < int(villagers.size()))
     {
         const auto& v = villagers[id];
-        if (v.role == CharacterRole::Merchant || v.role == CharacterRole::Herbalist)
+        if (v.walks)
+            Say(v.name, v.greeting);
+        else if (v.role == CharacterRole::Merchant || v.role == CharacterRole::Herbalist)
         {
             int which = v.role == CharacterRole::Merchant ? 0 : 1;
             if (ShopOpen(which))
@@ -1002,7 +1033,7 @@ bool Game::Store(const TutorialState& candidate)
         return false;
     std::ostringstream data;
     data.imbue(std::locale::classic());
-    data << "GRAY_DAWN_TUTORIAL 13\n"
+    data << "GRAY_DAWN_TUTORIAL 14\n"
          << std::setprecision(9) << candidate.player.x << ' ' << candidate.player.z << '\n'
          << candidate.inWorkshop << ' ' << candidate.introductionDone << ' '
          << candidate.tutorialStage << ' ' << candidate.villageEntered << '\n'
@@ -1028,6 +1059,10 @@ bool Game::Store(const TutorialState& candidate)
     data << '\n'
          << g.freeRoamSeconds << ' ' << g.clientWaiting << ' ' << g.echoNoticed << ' '
          << g.erosionPackSeen << ' ' << g.packReported << '\n';
+    data << g.respawn.size();
+    for (const auto& timer : g.respawn)
+        data << ' ' << timer.first << ' ' << timer.second;
+    data << '\n';
     std::string bytes = data.str();
     std::wstring temporary = savePath + L".tmp";
     HANDLE file = CreateFileW(temporary.c_str(),
@@ -1095,13 +1130,13 @@ bool Game::Load(bool announce)
     if (savePath.empty())
         return false;
     std::ifstream file;
-    for (int format : {13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3})
+    for (int format : {14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3})
     {
         std::wstring path = savePath;
-        size_t at = path.find(L"tutorial_v13.sav");
+        size_t at = path.find(L"tutorial_v14.sav");
         if (at != std::wstring::npos)
             path.replace(at,
-                std::wstring(L"tutorial_v13.sav").size(),
+                std::wstring(L"tutorial_v14.sav").size(),
                 L"tutorial_v" + std::to_wstring(format) + L".sav");
         DWORD attributes = GetFileAttributesW(path.c_str());
         if (attributes == INVALID_FILE_ATTRIBUTES)
@@ -1128,7 +1163,7 @@ bool Game::Load(bool announce)
         static_cast<bool>(file >> magic >> version >> candidate.player.x >> candidate.player.z >>
                           inside >> introduction >> candidate.tutorialStage >> visited >>
                           accepted >> completed >> a >> b >> clue);
-    okay = okay && magic == "GRAY_DAWN_TUTORIAL" && (version >= 3 && version <= 13);
+    okay = okay && magic == "GRAY_DAWN_TUTORIAL" && (version >= 3 && version <= 14);
     if (okay && version >= 4)
     {
         int count = 0;
@@ -1174,7 +1209,8 @@ bool Game::Load(bool announce)
         for (auto* ids : {&g.defeated, &g.collected})
         {
             int count = 0;
-            okay = okay && bool(file >> count) && count >= 0 && count <= 8;
+            okay = okay && bool(file >> count) && count >= 0 &&
+                   count <= (version >= 14 ? Rpg::Population : 8);
             for (int i = 0; okay && i < count; ++i)
             {
                 int id;
@@ -1204,6 +1240,27 @@ bool Game::Load(bool announce)
         // Accepted legacy commissions remain accepted; no new delay or briefing is imposed.
         candidate.rpg.freeRoamSeconds = Rpg::ClientDelay;
         candidate.rpg.clientWaiting = true;
+    }
+    if (okay && version >= 14)
+    {
+        int count = 0;
+        okay = bool(file >> count) && count >= 0 && count <= Rpg::Population;
+        for (int i = 0; okay && i < count; ++i)
+        {
+            int id;
+            float remaining;
+            okay = bool(file >> id >> remaining) &&
+                   candidate.rpg.respawn.emplace(id, remaining).second;
+        }
+    }
+    else if (okay)
+    {
+        for (int id : candidate.rpg.defeated)
+        {
+            if (id < 0 || id >= 8)
+                return false;
+            candidate.rpg.respawn[id] = Rpg::RespawnDelay(id);
+        }
     }
     if (version < 6)
         candidate.player.y = 0;
@@ -1292,11 +1349,14 @@ bool Game::Load(bool announce)
         storySaveRetry = 0;
         saveNoticeTime = 0;
         InitializeTraffic();
-        for (auto& v : villagers)
+        for (size_t i = 0; i < villagers.size(); ++i)
         {
+            auto& v = villagers[i];
             v.path.clear();
             v.pathStop = 0;
             v.pause = 0;
+            if (!v.interactive)
+                StartStreetWalk(v, i);
         }
         ResetCombat();
         camera = state.player + Vec3(0, 0.6f, 0);
@@ -1349,12 +1409,10 @@ void Game::Draw(Renderer& r)
         Color colors[3] = {Color(1.6f, 0.85f, 0.32f),
             Color(1.3f, 0.82f, 0.36f),
             Color(0.64f, 0.82f, 1.2f)};
-        r.BeginWorld(Vec3(0, state.player.y + 0.85f, 0.1f),
-            zoom * 0.95f * 0.78f,
-            WorkshopLights,
-            workshopLit,
-            colors,
-            true);
+        const float follow = Clamp((11.5f - zoom) / 4.0f, 0, 1);
+        Vec3 center(0, state.player.y + .85f, .1f);
+        center = center + (state.player + Vec3(0, .85f, 0) - center) * follow;
+        r.BeginWorld(center, zoom * 0.95f * 0.78f, WorkshopLights, workshopLit, colors, true);
         r.BeginScene(scene, indoorScene);
         DrawWorkshop(r);
     }
@@ -1742,7 +1800,7 @@ void Game::DrawWorkshop(Renderer& r)
         Person(r,
             client,
             villagers[0].coat,
-            state.tutorialStage == 3 ? time * 4 : 0,
+            Length(client - WorkshopExit) * NpcWalkRadiansPerUnit,
             false,
             state.tutorialStage == 3 ? Normalize(WorkshopClient - WorkshopExit)
                                      : Normalize(state.player - client),
@@ -2591,6 +2649,38 @@ bool Game::FindPath(Vec3 from, Vec3 to, std::vector<Vec3>& path, size_t owner)
     return true;
 }
 
+void Game::StartStreetWalk(Villager& resident, size_t index)
+{
+    resident.path.clear();
+    resident.pathStop = 0;
+    resident.blockedSeconds = 0;
+    const Vec3 directions[] = {{1, 0, 0}, {0, 0, 1}, {-1, 0, 0}, {0, 0, -1}};
+    const Vec3 start = resident.position;
+    float longest = 0;
+    Vec3 destination = start;
+    for (size_t turn = 0; turn < 4; ++turn)
+    {
+        Vec3 direction = directions[(index + turn) % 4];
+        for (float distance = .25f; distance <= 4 + index % 4; distance += .25f)
+        {
+            Vec3 point = start + direction * distance;
+            if (!WalkableStreet(point) || !CanStand(point, false) ||
+                GroundDistance(point, state.player) < .7f)
+                break;
+            if (distance > longest)
+            {
+                longest = distance;
+                destination = point;
+            }
+        }
+    }
+    if (longest > 0)
+    {
+        resident.goal = destination;
+        resident.path.push_back(destination);
+    }
+}
+
 void Game::BuildRoutine(Villager& v, size_t index)
 {
     auto safe = [&](Vec3 p)
@@ -2610,7 +2700,20 @@ void Game::BuildRoutine(Villager& v, size_t index)
     v.position = v.home;
     Vec3 work = Town::Approach(houses[1 + index % 5]);
     Vec3 rest = index % 2 == 0 ? Vec3(-7, 0, 6) : Vec3(7, 0, 6);
-    v.routine = {v.home, safe(work + Vec3(float(index % 3), 0, 0)), safe(rest), v.home};
+    if (v.interactive)
+    {
+        // Helpful residents visit public stalls, self-serving ones seek trading alleys.
+        const int motive = v.alignment / 3;
+        if (motive == 0)
+            work = Town::StallApproach(int(index % 2));
+        else if (motive == 2)
+            rest = Town::Approach(houses[12 + index % 16]);
+        if (v.alignment % 3 == 1)
+            rest = Town::Approach(houses[32 + index % 12]);
+        if (v.alignment % 3 == 2)
+            std::swap(work, rest);
+    }
+    v.routine = {v.home, safe(work + Vec3(float(index % 3), 0, 0)), safe(rest)};
     v.routineStop = 0;
     v.pathStop = 0;
     v.path.clear();
@@ -2620,6 +2723,11 @@ void Game::BuildRoutine(Villager& v, size_t index)
     v.goal = v.home;
     v.pause = float(index % 7) * 1.3f;
     v.activity = 0;
+    if (!v.interactive)
+    {
+        v.pause = 0;
+        StartStreetWalk(v, index);
+    }
 }
 
 void Game::ResetProgress()
@@ -2698,8 +2806,8 @@ void Game::ResetProgress()
     ClearInput();
     toast =
         attributes != INVALID_FILE_ATTRIBUTES
-            ? L"새 게임으로 초기화했습니다. 이전 v13 저장은 .reset-backup에 보관했습니다."
-            : L"새 게임으로 초기화했습니다. 기존 v12/v11/v10/v9/v8/v7/v6/v5/v4/v3 저장은 그대로 보존했습니다.";
+            ? L"새 게임으로 초기화했습니다. 이전 v14 저장은 .reset-backup에 보관했습니다."
+            : L"새 게임으로 초기화했습니다. 기존 v13/v12/v11/v10/v9/v8/v7/v6/v5/v4/v3 저장은 그대로 보존했습니다.";
     toastTime = 7;
 }
 
@@ -3327,19 +3435,19 @@ void Game::UpdateVillager(size_t index, float dt)
             }
             else
             {
-                Vec3 candidate =
-                    state.riaPosition + Normalize(delta) * (std::min)(distance, dt * 2.0f);
+                Vec3 candidate = state.riaPosition +
+                                 Normalize(delta) * (std::min)(distance, dt * 2.0f * NpcSpeedScale);
                 if (CanStand(candidate, false))
                 {
+                    riaStride += Length(candidate - state.riaPosition) * NpcWalkRadiansPerUnit;
                     state.riaPosition = candidate;
                     riaMoving = true;
-                    riaStride += dt * 6;
                 }
             }
         }
     }
     v.moving = false;
-    if (v.interactive)
+    if (v.interactive && !v.walks)
     {
         if (&v == &villagers[0])
         {
@@ -3409,7 +3517,7 @@ void Game::UpdateVillager(size_t index, float dt)
         }
         return;
     }
-    if (state.inWorkshop || !v.walks)
+    if (!v.walks)
         return;
     if (v.pause > 0)
     {
@@ -3425,15 +3533,20 @@ void Game::UpdateVillager(size_t index, float dt)
         plannedPath = true;
         if (navigationOwner != int(index))
         {
-            v.activity = (v.activity + 1) % 4;
             v.routineStop = (v.routineStop + 1) % v.routine.size();
+            v.activity = int(v.routineStop);
             v.goal = v.routine[v.routineStop];
             v.pathStop = 0;
         }
         if (FindPath(v.position, v.goal, v.path, index))
-            v.pause = 3.0f + float(index % 4) * 1.5f;
-        else
-            v.pause = navigationPending ? 0 : 8;
+            v.pause =
+                v.interactive ? 8.0f - 2.0f * (v.alignment % 3) : .6f + float(index % 4) * .35f;
+        else if (!navigationPending)
+        {
+            if (!v.interactive)
+                StartStreetWalk(v, index + v.routineStop);
+            v.pause = v.interactive ? 8.0f : .6f;
+        }
         return;
     }
     Vec3 delta = v.path[v.pathStop] - v.position;
@@ -3444,6 +3557,12 @@ void Game::UpdateVillager(size_t index, float dt)
         return;
     }
     MoveResident(v, index, v.path[v.pathStop], v.takesShortcuts ? 1.15f : .75f, dt);
+    if (!v.interactive)
+    {
+        v.blockedSeconds = v.moving ? 0 : v.blockedSeconds + dt;
+        if (v.blockedSeconds >= 1.5f)
+            StartStreetWalk(v, index + v.routineStop);
+    }
 }
 
 void Game::InitializeScene()
@@ -3491,7 +3610,7 @@ void Game::InitializeScene()
                 UpdateSimulation(dt);
             });
     entityScene = scene.Place(scene.Root().Id(), "entities", {}, false).Id();
-    for (int id = 0; id < 8; ++id)
+    for (int id = 0; id < Rpg::Population; ++id)
     {
         auto& actor = scene.Place(entityScene,
             "enemy_" + std::to_string(id),

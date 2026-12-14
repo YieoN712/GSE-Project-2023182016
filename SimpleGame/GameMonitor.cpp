@@ -68,12 +68,16 @@ namespace
 
     void WriteNpc(std::wostream& out, size_t id, const wchar_t* name, const wchar_t* occupation,
         const wchar_t* area, const wchar_t* activity, Vec3 position, Vec3 goal, bool active,
-        bool moving, bool interiorCoordinates)
+        bool moving, bool interiorCoordinates, int alignment)
     {
         out << L"{\"id\":" << id << L",\"name\":";
         WriteString(out, name);
         out << L",\"occupation\":";
         WriteString(out, occupation);
+        static const wchar_t* alignments[] = {L"질서 선", L"중립 선", L"혼돈 선",
+            L"질서 중립", L"참 중립", L"혼돈 중립", L"질서 악", L"중립 악", L"혼돈 악"};
+        out << L",\"alignment\":";
+        WriteString(out, alignments[alignment]);
         out << L",\"area\":";
         WriteString(out, area);
         out << L",\"activity\":";
@@ -148,24 +152,26 @@ void Game::PublishMonitorSnapshot(float dt)
         : riaInside ? L"의뢰 전달" : L"광장 대기",
         riaPosition, riaInside ? Vec3(2, 0, .2f) : Town::RiaStop(),
         riaPresent, !simulationPaused && (riaInside ? riaPresent && state.tutorialStage == 3 :
-            riaMoving), riaInside);
+            riaMoving), riaInside, villagers[0].alignment);
 
     for (size_t i = 1; i < villagers.size(); ++i)
     {
         const auto& npc = villagers[i];
+        if (!npc.interactive)
+            continue;
         const auto plan = npc.behaviorReady ? npc.behavior :
             NpcBehavior::Evaluate(npc.role, state.hour, state.introductionDone, state.riaPhase);
         const wchar_t* occupation = i == 9 ? L"짐꾼" : Occupation(npc.role);
         const wchar_t* routineGoals[] = {L"집 앞 대기", L"일터", L"휴식 장소", L"귀가"};
-        const wchar_t* activity = npc.interactive ? NpcBehavior::Label(plan.activity) :
+        const wchar_t* activity = !npc.walks ? NpcBehavior::Label(plan.activity) :
             routineGoals[npc.routineStop % 4];
         const wchar_t* area = npc.inside ?
             (npc.role == CharacterRole::Keeper ? L"정비소 내부 대기" : L"실내") :
             DistrictName(npc.position);
         out << L',';
         WriteNpc(out, i, npc.name, occupation, area, activity, npc.position,
-            npc.interactive ? plan.destination : npc.goal, true,
-            !simulationPaused && (npc.interactive || !state.inWorkshop) && npc.moving, false);
+            !npc.walks ? plan.destination : npc.goal, true,
+            !simulationPaused && (!npc.walks || !state.inWorkshop) && npc.moving, false, npc.alignment);
     }
     if (state.completed && state.rpg.clientWaiting)
     {
@@ -175,14 +181,14 @@ void Game::PublishMonitorSnapshot(float dt)
             state.rpg.packReported ? L"보고 확인" : L"의뢰 또는 보고 대기",
             StoryClientPosition(), Vec3(1.8f, 0, .7f), storyClientArrival > 0,
             !simulationPaused && state.inWorkshop && storyClientArrival > 0 &&
-                storyClientArrival < 1, true);
+                storyClientArrival < 1, true, 3);
     }
 
     int townMobs = 0, forestMobs = 0, hostile = 0, forestHostile = 0;
     for (size_t i = 0; i < enemies.size(); ++i)
     {
         const auto& enemy = enemies[i];
-        if (enemy.health <= 0 || state.rpg.defeated.count(static_cast<int>(i)))
+        if (enemy.health <= 0 || state.rpg.respawn.count(static_cast<int>(i)))
             continue;
         const auto kind = Rpg::AnimalTemperament(static_cast<int>(i));
         const bool aggressive = kind == Rpg::Temperament::Eroded || enemy.provoked || enemy.hunting;

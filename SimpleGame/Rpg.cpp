@@ -54,11 +54,26 @@ Vec3 Rpg::LegacyEnemySpawn(int id)
 
 Rpg::Temperament Rpg::AnimalTemperament(int id)
 {
-    if (id >= 4)
+    if ((id >= 4 && id < 8) || id >= 44)
         return Temperament::Eroded;
-    if (id == 2)
+    if (id == 2 || (id >= 8 && id % 4 == 2))
         return Temperament::Predatory;
     return id % 2 ? Temperament::Friendly : Temperament::Neutral;
+}
+
+float Rpg::RespawnDelay(int id)
+{
+    switch (AnimalTemperament(id))
+    {
+    case Temperament::Friendly:
+        return 90;
+    case Temperament::Neutral:
+        return 180;
+    case Temperament::Predatory:
+        return 360;
+    default:
+        return 600;
+    }
 }
 
 Vec3 Rpg::PackCenter()
@@ -76,9 +91,12 @@ Vec3 Rpg::DarkTrailPoint(float progress)
 
 bool Rpg::ReservedStorySpace(Vec3 point, float radius)
 {
-    for (int id = 0; id < 4; ++id)
-        if (Length(point - EnemySpawn(id)) < 4 + radius)
-            return true;
+    if (point.z < -150 + radius && point.z > -305 - radius && std::abs(point.x) < 100 + radius)
+    {
+        for (int id = 0; id < Population; ++id)
+            if (Length(point - EnemySpawn(id)) < 4 + radius)
+                return true;
+    }
     if (Length(point - PackCenter()) < 12 + radius)
         return true;
     for (int i = 0; i < 12; ++i)
@@ -100,6 +118,15 @@ Vec3 Rpg::EnemySpawn(int id)
         p.x += id % 2 ? 2.2f : -2.2f;
         return p;
     }
+    if (id >= 8)
+    {
+        // Five forest belts, with the second eroded group deep in the last belt.
+        int slot = id - 8;
+        float x = (slot % 8 - 3.5f) * 21;
+        x += x < 0 ? -18.0f : 18.0f;
+        float z = -167.0f - (slot / 8) * 29 - (slot % 3) * 4;
+        return {x, 0, z};
+    }
     static const Vec3 offsets[] = {Vec3(-3, 0, 5),
         Vec3(3.5f, 0, 2),
         Vec3(-2.5f, 0, -3),
@@ -109,12 +136,12 @@ Vec3 Rpg::EnemySpawn(int id)
 
 int Rpg::EnemyHealth(int id)
 {
-    return id >= 4 ? 58 : id % 2 ? 28 : 44;
+    return AnimalTemperament(id) == Temperament::Eroded ? 58 : id % 2 ? 28 : 44;
 }
 
 int Rpg::EnemyExperience(int id)
 {
-    return id >= 4 ? 40 : 0;
+    return AnimalTemperament(id) == Temperament::Eroded ? 40 : 0;
 }
 
 bool Rpg::Valid(const RpgState& state)
@@ -133,15 +160,20 @@ bool Rpg::Valid(const RpgState& state)
     for (int id : state.defeated)
     {
         auto drop = state.drops.find(id);
-        if (id < 0 || id >= 8 || drop == state.drops.end())
+        if (id < 0 || id >= Population || drop == state.drops.end())
             return false;
         Vec3 p = drop->second;
         if (!std::isfinite(p.x) || !std::isfinite(p.z) || p.y != 0 ||
-            (Length(p - EnemySpawn(id)) > 16 && Length(p - LegacyEnemySpawn(id)) > 14))
+            (Length(p - EnemySpawn(id)) > 16 && (id >= 8 || Length(p - LegacyEnemySpawn(id)) > 14)))
             return false;
     }
     if (state.drops.size() != state.defeated.size())
         return false;
+
+    for (const auto& timer : state.respawn)
+        if (!state.defeated.count(timer.first) || !std::isfinite(timer.second) ||
+            timer.second < 0 || timer.second > RespawnDelay(timer.first))
+            return false;
 
     for (int id : state.collected)
         if (state.defeated.count(id) == 0)

@@ -24,7 +24,7 @@ function position(point, space) {
 function showResidents(town) {
     const query = search.value.trim().toLocaleLowerCase("ko-KR");
     const rows = town.npcs.filter((npc) =>
-        [npc.name, npc.occupation, npc.area, npc.activity, `#${npc.id}`]
+        [npc.name, npc.occupation, npc.alignment ?? "", npc.area, npc.activity, `#${npc.id}`]
             .some((value) => value.toLocaleLowerCase("ko-KR").includes(query)));
     const fragment = document.createDocumentFragment();
     for (const npc of rows) {
@@ -39,7 +39,7 @@ function showResidents(town) {
             return cell;
         };
         addCell(npc.name, `#${npc.id}`);
-        addCell(npc.occupation);
+        addCell(npc.occupation, npc.alignment);
         addCell(npc.present ? npc.area : "미도착",
             npc.present ? position(npc.position, npc.space) : "");
         addCell(npc.activity, position(npc.goal, npc.space));

@@ -86,28 +86,53 @@ void Game::InitializeTraffic()
     for (size_t i = 0; i < vehicles.size(); ++i)
     {
         auto& car = vehicles[i];
-        car.route = RoundedLoop(routes[i]);
-        size_t start = size_t(state.hour * 3) % car.route.size();
-        for (size_t offset = 0; offset < car.route.size(); ++offset)
+        const size_t routeIndex = i / BoulevardCars;
+        const size_t count = routeIndex == 2 ? vehicles.size() - 2 * BoulevardCars : BoulevardCars;
+        car.route = RoundedLoop(routes[routeIndex]);
+        car.next = 0;
+        float length = 0;
+        for (size_t j = 0; j < car.route.size(); ++j)
+            length += Length(car.route[(j + 1) % car.route.size()] - car.route[j]);
+
+        // Space cars by distance, including long straight sections between sampled bends.
+        const float start = length * (float(i % BoulevardCars) / float(count) + state.hour / 24);
+        bool placed = false;
+        for (float offset = 0; offset < length; offset += 2)
         {
-            size_t candidate = (start + offset) % car.route.size();
-            if (Length(car.route[candidate] - state.player) < 8 ||
-                (state.villageEntered && Length(car.route[candidate] - state.riaPosition) < 5))
+            float remaining = std::fmod(start + offset, length);
+            size_t segment = 0;
+            while (segment + 1 < car.route.size())
+            {
+                float distance = Length(car.route[segment + 1] - car.route[segment]);
+                if (remaining < distance)
+                    break;
+                remaining -= distance;
+                ++segment;
+            }
+            size_t next = (segment + 1) % car.route.size();
+            Vec3 direction = Normalize(car.route[next] - car.route[segment]);
+            Vec3 candidate = car.route[segment] + direction * remaining;
+            if (Length(candidate - state.player) < 8 ||
+                (state.villageEntered && Length(candidate - state.riaPosition) < 5))
                 continue;
             bool occupied = false;
             for (const auto& resident : villagers)
-                if (!resident.inside && Length(car.route[candidate] - resident.position) < 5)
+                if (!resident.inside && Length(candidate - resident.position) < 5)
                     occupied = true;
             for (size_t previous = 0; previous < i; ++previous)
-                if (Length(car.route[candidate] - vehicles[previous].position) < 6)
+                if (!vehicles[previous].route.empty() &&
+                    Length(candidate - vehicles[previous].position) < 10)
                     occupied = true;
             if (occupied)
                 continue;
-            car.position = car.route[candidate];
-            car.next = (candidate + 1) % car.route.size();
+            car.position = candidate;
+            car.direction = direction;
+            car.next = next;
+            placed = true;
             break;
         }
-        car.direction = Normalize(car.route[car.next] - car.position);
+        if (!placed)
+            car.route.clear();
         car.speed = car.clearTime = 0;
     }
 }
@@ -150,15 +175,18 @@ void Game::UpdateVehicle(size_t index, float dt)
     for (size_t i = 0; i < villagers.size(); ++i)
     {
         const auto& resident = villagers[i];
+        const Vec3 position = i == 0 ? state.riaPosition : resident.position;
+        if (resident.inside || Length(position - car.position) > 16)
+            continue;
         auto* actor = scene.Find(entityScene, "npc_" + std::to_string(i));
-        if (!resident.inside && actor && scene.IsEnabled(actor->Id()))
-            pedestrian(i == 0 ? state.riaPosition : resident.position,
-                resident.moving ? resident.direction * 1.6f : Vec3());
+        if (actor && scene.IsEnabled(actor->Id()))
+            pedestrian(position,
+                resident.moving ? resident.direction * (1.6f * NpcSpeedScale) : Vec3());
     }
     for (size_t i = 0; i < vehicles.size(); ++i)
     {
         const auto& other = vehicles[i];
-        if (i == index || !scene.IsEnabled(other.actor))
+        if (i == index || other.route.empty() || !scene.IsEnabled(other.actor))
             continue;
         Vec3 d = other.position - car.position;
         float along = Dot(d, forward);
@@ -172,7 +200,7 @@ void Game::UpdateVehicle(size_t index, float dt)
                 gap = (std::min)(gap, along - 4.8f);
         }
     }
-    float limit = index == 2 ? 2.8f : 3.6f;
+    float limit = index / BoulevardCars == 2 ? 2.8f : 3.6f;
     float target =
         gap < 1.0f ? 0 : (std::min)(limit, std::sqrt((std::max)(0.0f, (gap - 1) * 7.6f)));
     if (target > .1f)
@@ -184,6 +212,8 @@ void Game::UpdateVehicle(size_t index, float dt)
     float acceleration = target > car.speed ? 1.4f : 3.8f;
     float nextSpeed = car.speed + Clamp(target - car.speed, -acceleration * dt, acceleration * dt);
     float travel = (car.speed + nextSpeed) * .5f * dt;
+    if (travel <= 0)
+        return;
     Vec3 proposed = car.position;
     size_t next = car.next;
     while (travel > 0)
@@ -222,13 +252,14 @@ void Game::UpdateVehicle(size_t index, float dt)
         clear = false;
     for (size_t i = 0; i < villagers.size(); ++i)
     {
+        if (villagers[i].inside || !overlaps(i == 0 ? state.riaPosition : villagers[i].position))
+            continue;
         auto* actor = scene.Find(entityScene, "npc_" + std::to_string(i));
-        if (!villagers[i].inside && actor && scene.IsEnabled(actor->Id()) &&
-            overlaps(i == 0 ? state.riaPosition : villagers[i].position))
+        if (actor && scene.IsEnabled(actor->Id()))
             clear = false;
     }
     for (size_t i = 0; i < vehicles.size(); ++i)
-        if (i != index && scene.IsEnabled(vehicles[i].actor))
+        if (i != index && !vehicles[i].route.empty() && scene.IsEnabled(vehicles[i].actor))
         {
             const auto& other = vehicles[i];
             Vec3 otherSide(other.direction.z, 0, -other.direction.x);
@@ -265,6 +296,8 @@ void Game::DrawTraffic(Renderer& r)
     for (size_t i = 0; i < vehicles.size(); ++i)
     {
         const auto& car = vehicles[i];
+        if (car.route.empty())
+            continue;
         ActorScope actor(r, "entity/car_" + std::to_string(i), car.position);
         Town::DrawVehicle(r, car.position, std::atan2(car.direction.x, car.direction.z));
     }
@@ -275,7 +308,8 @@ void Game::MoveResident(Villager& v, size_t index, Vec3 target, float speed, flo
     while (v.pathStop + 1 < v.path.size() && VehicleBlocked(target, .5f))
         target = v.path[++v.pathStop];
     Vec3 direction = Normalize(target - v.position);
-    Vec3 p = v.position + direction * (std::min)(Length(target - v.position), speed * dt);
+    Vec3 p = v.position +
+             direction * (std::min)(Length(target - v.position), speed * NpcSpeedScale * dt);
     if (VehicleBlocked(p))
     {
         // A yielding car must not pin a pedestrian who was walking toward its nose.
@@ -284,8 +318,8 @@ void Game::MoveResident(Villager& v, size_t index, Vec3 target, float speed, flo
         int preference = index % 2 ? 1 : -1;
         for (int sign : {preference, -preference})
         {
-            Vec3 candidate =
-                v.position + Normalize(side * float(sign) + direction * .15f) * (speed * dt);
+            Vec3 candidate = v.position + Normalize(side * float(sign) + direction * .15f) *
+                                              (speed * NpcSpeedScale * dt);
             if (WalkableStreet(candidate) && CanStand(candidate, false) &&
                 Length(candidate - state.player) > .65f)
             {
@@ -300,6 +334,6 @@ void Game::MoveResident(Villager& v, size_t index, Vec3 target, float speed, flo
         v.direction = Normalize(p - v.position);
         v.moving = distance > .00001f;
         v.position = p;
-        v.stride += distance * 3;
+        v.stride = std::fmod(v.stride + distance * NpcWalkRadiansPerUnit, 6.28318531f);
     }
 }

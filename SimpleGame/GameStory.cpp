@@ -3,10 +3,15 @@
 #include "Renderer.h"
 #include <algorithm>
 
+namespace
+{
+    const Vec3 StoryDoor(6.0f, 0, 2.4f);
+}
+
 Vec3 Game::StoryClientPosition() const
 {
-    const Vec3 door(6.0f, 0, 2.4f), waiting(1.8f, 0, .7f);
-    return door + (waiting - door) * Clamp(storyClientArrival, 0, 1);
+    const Vec3 waiting(1.8f, 0, .7f);
+    return StoryDoor + (waiting - StoryDoor) * Clamp(storyClientArrival, 0, 1);
 }
 
 std::wstring Game::StoryObjective() const
@@ -38,7 +43,7 @@ bool Game::DiscoverErosionPack()
     }
     bool living = false;
     for (int id = 4; id < 8; ++id)
-        living = living || !state.rpg.defeated.count(id);
+        living = living || !state.rpg.respawn.count(id);
     toast = living ? L"평소의 동물과 다르다. 심한 침식에 뒤틀린 무리의 모습을 수첩에 남겼다."
                    : L"결정에 뒤덮인 동물의 잔재에서 심각한 침식의 흔적을 발견했다.";
     toastTime = 6;
@@ -92,7 +97,7 @@ void Game::UpdateStoryClient(float dt)
     if (state.rpg.chapterAccepted)
         storyClientArrival = 1;
     else
-        storyClientArrival = (std::min)(1.0f, storyClientArrival + dt / 3.5f);
+        storyClientArrival = (std::min)(1.0f, storyClientArrival + dt * NpcSpeedScale / 3.5f);
 }
 
 void Game::DrawStoryClient(Renderer& r)
@@ -106,7 +111,7 @@ void Game::DrawStoryClient(Renderer& r)
     Characters::Draw(r,
         p,
         Color(.39f, .32f, .23f),
-        time * 4,
+        Length(p - StoryDoor) * NpcWalkRadiansPerUnit,
         walking ? 1.0f : 0,
         time,
         CharacterRole::RelayClient,
